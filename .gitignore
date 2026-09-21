@@ -9,3 +9,6 @@
 
 # Environment variables
 **/.env
+node_modules/
+backend/.env
+backend/serviceAccountKey.json

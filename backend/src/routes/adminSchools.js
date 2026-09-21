@@ -1,0 +1,332 @@
+const express = require('express');
+
+const { sql, poolPromise } = require('../config/db');
+const {
+  requireFirebaseAuth,
+  loadDbUser,
+  requireAdmin
+} = require('../middlewares/auth');
+const { normalizeDomain } = require('../utils/email');
+
+const router = express.Router();
+
+router.use(requireFirebaseAuth, loadDbUser, requireAdmin);
+
+function isValidDomain(domain) {
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain);
+}
+
+function handleSqlUniqueError(err, res, next) {
+  if ([2601, 2627].includes(err.number)) {
+    return res.status(409).json({
+      message: 'Mã trường hoặc miền email EDU đã tồn tại'
+    });
+  }
+
+  next(err);
+}
+
+// GET /api/admin/schools
+router.get('/', async (req, res, next) => {
+  try {
+    const pool = await poolPromise;
+
+    const result = await pool.request().query(`
+      SELECT
+        th.ma_truong,
+        th.ten_truong,
+        th.ma_code,
+        th.mien_email_edu,
+        th.ngay_tao,
+        COUNT(DISTINCT k.ma_khoa) AS so_khoa,
+        COUNT(DISTINCT nd.ma_nguoi_dung) AS so_nguoi_dung
+      FROM TRUONG_HOC th
+      LEFT JOIN KHOA k ON th.ma_truong = k.ma_truong
+      LEFT JOIN NGUOI_DUNG nd ON th.ma_truong = nd.ma_truong
+      GROUP BY
+        th.ma_truong,
+        th.ten_truong,
+        th.ma_code,
+        th.mien_email_edu,
+        th.ngay_tao
+      ORDER BY th.ngay_tao DESC
+    `);
+
+    res.json({
+      items: result.recordset
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/admin/schools
+router.post('/', async (req, res, next) => {
+  try {
+    const tenTruong = String(req.body.ten_truong || '').trim();
+    const maCode = String(req.body.ma_code || '').trim().toUpperCase();
+    const domain = normalizeDomain(req.body.mien_email_edu);
+
+    if (!tenTruong || !maCode || !domain) {
+      return res.status(400).json({
+        message: 'Vui lòng nhập đủ tên trường, mã trường, miền email EDU'
+      });
+    }
+
+    if (!isValidDomain(domain)) {
+      return res.status(400).json({
+        message: 'Miền email EDU không hợp lệ'
+      });
+    }
+
+    const pool = await poolPromise;
+
+    const result = await pool.request()
+      .input('ten_truong', sql.NVarChar(255), tenTruong)
+      .input('ma_code', sql.VarChar(50), maCode)
+      .input('mien_email_edu', sql.VarChar(255), domain)
+      .query(`
+        INSERT INTO TRUONG_HOC (
+          ten_truong,
+          ma_code,
+          mien_email_edu,
+          ngay_tao
+        )
+        OUTPUT INSERTED.*
+        VALUES (
+          @ten_truong,
+          @ma_code,
+          @mien_email_edu,
+          SYSUTCDATETIME()
+        )
+      `);
+
+    res.status(201).json({
+      message: 'Đã thêm trường học',
+      school: result.recordset[0]
+    });
+  } catch (err) {
+    handleSqlUniqueError(err, res, next);
+  }
+});
+
+// PUT /api/admin/schools/:ma_truong
+router.put('/:ma_truong', async (req, res, next) => {
+  try {
+    const maTruong = Number(req.params.ma_truong);
+    const tenTruong = String(req.body.ten_truong || '').trim();
+    const maCode = String(req.body.ma_code || '').trim().toUpperCase();
+    const domain = normalizeDomain(req.body.mien_email_edu);
+
+    if (!maTruong) {
+      return res.status(400).json({
+        message: 'ma_truong không hợp lệ'
+      });
+    }
+
+    if (!tenTruong || !maCode || !domain) {
+      return res.status(400).json({
+        message: 'Vui lòng nhập đủ tên trường, mã trường, miền email EDU'
+      });
+    }
+
+    if (!isValidDomain(domain)) {
+      return res.status(400).json({
+        message: 'Miền email EDU không hợp lệ'
+      });
+    }
+
+    const pool = await poolPromise;
+
+    const result = await pool.request()
+      .input('ma_truong', sql.Int, maTruong)
+      .input('ten_truong', sql.NVarChar(255), tenTruong)
+      .input('ma_code', sql.VarChar(50), maCode)
+      .input('mien_email_edu', sql.VarChar(255), domain)
+      .query(`
+        UPDATE TRUONG_HOC
+        SET
+          ten_truong = @ten_truong,
+          ma_code = @ma_code,
+          mien_email_edu = @mien_email_edu
+        OUTPUT INSERTED.*
+        WHERE ma_truong = @ma_truong
+      `);
+
+    const school = result.recordset[0];
+
+    if (!school) {
+      return res.status(404).json({
+        message: 'Không tìm thấy trường học'
+      });
+    }
+
+    res.json({
+      message: 'Đã cập nhật trường học',
+      school
+    });
+  } catch (err) {
+    handleSqlUniqueError(err, res, next);
+  }
+});
+
+// GET /api/admin/schools/:ma_truong/departments
+router.get('/:ma_truong/departments', async (req, res, next) => {
+  try {
+    const maTruong = Number(req.params.ma_truong);
+
+    const pool = await poolPromise;
+
+    const result = await pool.request()
+      .input('ma_truong', sql.Int, maTruong)
+      .query(`
+        SELECT ma_khoa, ma_truong, ten_khoa, ngay_tao
+        FROM KHOA
+        WHERE ma_truong = @ma_truong
+        ORDER BY ten_khoa ASC
+      `);
+
+    res.json({
+      items: result.recordset
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/admin/schools/:ma_truong/departments
+router.post('/:ma_truong/departments', async (req, res, next) => {
+  try {
+    const maTruong = Number(req.params.ma_truong);
+    const tenKhoa = String(req.body.ten_khoa || '').trim();
+
+    if (!maTruong || !tenKhoa) {
+      return res.status(400).json({
+        message: 'Thiếu ma_truong hoặc ten_khoa'
+      });
+    }
+
+    const pool = await poolPromise;
+
+    const result = await pool.request()
+      .input('ma_truong', sql.Int, maTruong)
+      .input('ten_khoa', sql.NVarChar(255), tenKhoa)
+      .query(`
+        INSERT INTO KHOA (
+          ma_truong,
+          ten_khoa,
+          ngay_tao
+        )
+        OUTPUT INSERTED.*
+        VALUES (
+          @ma_truong,
+          @ten_khoa,
+          SYSUTCDATETIME()
+        )
+      `);
+
+    res.status(201).json({
+      message: 'Đã thêm khoa',
+      department: result.recordset[0]
+    });
+  } catch (err) {
+    if ([2601, 2627].includes(err.number)) {
+      return res.status(409).json({
+        message: 'Khoa đã tồn tại trong trường này'
+      });
+    }
+
+    next(err);
+  }
+});
+
+// PUT /api/admin/schools/departments/:ma_khoa
+router.put('/departments/:ma_khoa', async (req, res, next) => {
+  try {
+    const maKhoa = Number(req.params.ma_khoa);
+    const tenKhoa = String(req.body.ten_khoa || '').trim();
+
+    if (!maKhoa || !tenKhoa) {
+      return res.status(400).json({
+        message: 'Thiếu ma_khoa hoặc ten_khoa'
+      });
+    }
+
+    const pool = await poolPromise;
+
+    const result = await pool.request()
+      .input('ma_khoa', sql.Int, maKhoa)
+      .input('ten_khoa', sql.NVarChar(255), tenKhoa)
+      .query(`
+        UPDATE KHOA
+        SET ten_khoa = @ten_khoa
+        OUTPUT INSERTED.*
+        WHERE ma_khoa = @ma_khoa
+      `);
+
+    const department = result.recordset[0];
+
+    if (!department) {
+      return res.status(404).json({
+        message: 'Không tìm thấy khoa'
+      });
+    }
+
+    res.json({
+      message: 'Đã cập nhật khoa',
+      department
+    });
+  } catch (err) {
+    if ([2601, 2627].includes(err.number)) {
+      return res.status(409).json({
+        message: 'Tên khoa đã tồn tại trong trường này'
+      });
+    }
+
+    next(err);
+  }
+});
+
+// DELETE /api/admin/schools/departments/:ma_khoa
+router.delete('/departments/:ma_khoa', async (req, res, next) => {
+  try {
+    const maKhoa = Number(req.params.ma_khoa);
+
+    const pool = await poolPromise;
+
+    const checkResult = await pool.request()
+      .input('ma_khoa', sql.Int, maKhoa)
+      .query(`
+        SELECT COUNT(*) AS total
+        FROM NGUOI_DUNG
+        WHERE ma_khoa = @ma_khoa
+      `);
+
+    if (checkResult.recordset[0].total > 0) {
+      return res.status(400).json({
+        message: 'Không thể xóa khoa vì đã có người dùng thuộc khoa này'
+      });
+    }
+
+    const deleteResult = await pool.request()
+      .input('ma_khoa', sql.Int, maKhoa)
+      .query(`
+        DELETE FROM KHOA
+        WHERE ma_khoa = @ma_khoa
+      `);
+
+    if (deleteResult.rowsAffected[0] === 0) {
+      return res.status(404).json({
+        message: 'Không tìm thấy khoa'
+      });
+    }
+
+    res.json({
+      message: 'Đã xóa khoa'
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

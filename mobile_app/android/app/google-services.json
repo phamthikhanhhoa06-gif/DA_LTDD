@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1035658548492",
+    "project_id": "do-an-di-dong-bef14",
+    "storage_bucket": "do-an-di-dong-bef14.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1035658548492:android:fc4b452b40e3fe2d0c2529",
+        "android_client_info": {
+          "package_name": "com.example.mobile_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDdz3VU-6WWFgMoTiJmVfCL26W6lk7ScMw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
