@@ -27,9 +27,9 @@ CREATE TABLE LOAI_TAI_LIEU (
 GO
 
 -- ============================================================
--- 2. TAI_LIEU (tạm - CHỜ B XÁC NHẬN)
+-- 2. TAI_LIEU 
 -- ============================================================
-/*
+
 CREATE TABLE TAI_LIEU (
     ma_tai_lieu INT IDENTITY(1,1) PRIMARY KEY,
     ma_nguoi_dang INT NOT NULL,
@@ -60,7 +60,61 @@ CREATE TABLE TAI_LIEU (
     CONSTRAINT CK_TAILIEU_TRANGTHAI CHECK (trang_thai IN ('pending','approved','rejected','hidden'))
 );
 GO
-*/
+
+-- ============================================================
+-- 2.1. KIEM_DUYET
+-- Lưu lịch sử Moderator/Admin duyệt hoặc từ chối tài liệu
+-- ============================================================
+
+CREATE TABLE KIEM_DUYET (
+    ma_kiem_duyet INT IDENTITY(1,1) PRIMARY KEY,
+
+    ma_tai_lieu INT NOT NULL,
+    ma_nguoi_duyet INT NOT NULL,
+
+    hanh_dong VARCHAR(20) NOT NULL,
+    ly_do NVARCHAR(MAX) NULL,
+
+    ngay_tao DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+    CONSTRAINT FK_KIEMDUYET_TAILIEU
+        FOREIGN KEY (ma_tai_lieu)
+        REFERENCES TAI_LIEU(ma_tai_lieu),
+
+    CONSTRAINT FK_KIEMDUYET_NGUOIDUYET
+        FOREIGN KEY (ma_nguoi_duyet)
+        REFERENCES NGUOI_DUNG(ma_nguoi_dung),
+
+    CONSTRAINT CK_KIEMDUYET_HANHDONG
+        CHECK (
+            hanh_dong IN (
+                'approved',
+                'rejected'
+            )
+        )
+);
+GO
+--============================================
+-- LICH_SU_TAI
+--============================================
+CREATE TABLE LICH_SU_TAI (
+    ma_tai_xuong INT IDENTITY(1,1) PRIMARY KEY,
+
+    ma_nguoi_dung INT NOT NULL,
+
+    ma_tai_lieu INT NOT NULL,
+
+    ngay_tai DATETIME2 NOT NULL
+        DEFAULT SYSUTCDATETIME(),
+
+    CONSTRAINT FK_LICHSUTAI_NGUOIDUNG
+        FOREIGN KEY (ma_nguoi_dung)
+        REFERENCES NGUOI_DUNG(ma_nguoi_dung),
+
+    CONSTRAINT FK_LICHSUTAI_TAILIEU
+        FOREIGN KEY (ma_tai_lieu)
+        REFERENCES TAI_LIEU(ma_tai_lieu)
+);
 
 -- ============================================================
 -- 3. BINH_LUAN
@@ -132,6 +186,44 @@ CREATE TABLE BAO_CAO_VI_PHAM (
     )
 );
 GO
+--=====================================
+ --THONG_BAO CHO D KIEM DUYET
+--======================================
+CREATE TABLE THONG_BAO (
+    ma_thong_bao INT IDENTITY(1,1) PRIMARY KEY,
+    ma_nguoi_dung INT NOT NULL,
+    loai_thong_bao VARCHAR(50) NOT NULL,
+    tieu_de NVARCHAR(255) NOT NULL,
+    noi_dung NVARCHAR(MAX) NULL,
+    loai_tham_chieu VARCHAR(50) NULL,
+    ma_tham_chieu INT NULL,
+    da_doc BIT NOT NULL DEFAULT 0,
+    ngay_tao DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+    CONSTRAINT FK_THONGBAO_NGUOIDUNG
+        FOREIGN KEY (ma_nguoi_dung)
+        REFERENCES NGUOI_DUNG(ma_nguoi_dung)
+);
+
+GO
+
+--=====================================
+ --NHAT_KY_KIEM_TOAN CHO D KIEM DUYET
+--======================================
+CREATE TABLE NHAT_KY_KIEM_TOAN (
+    ma_nhat_ky INT IDENTITY(1,1) PRIMARY KEY,
+    ma_nguoi_thuc_hien INT NOT NULL,
+    hanh_dong VARCHAR(50) NOT NULL,
+    loai_thuc_the VARCHAR(50) NOT NULL,
+    ma_thuc_the INT NULL,
+    chi_tiet NVARCHAR(MAX) NULL,
+    ngay_tao DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+    CONSTRAINT FK_NHATKY_NGUOITHUCHIEN
+        FOREIGN KEY (ma_nguoi_thuc_hien)
+        REFERENCES NGUOI_DUNG(ma_nguoi_dung)
+);
+GO
 
 -- Chặn 1 người báo cáo trùng 1 tài liệu
 CREATE UNIQUE INDEX UQ_BAOCAO_NGUOI_TAILIEU
@@ -144,3 +236,10 @@ CREATE UNIQUE INDEX UQ_BAOCAO_NGUOI_BINHLUAN
     ON BAO_CAO_VI_PHAM(ma_nguoi_bao_cao, ma_binh_luan)
     WHERE ma_binh_luan IS NOT NULL;
 GO
+
+
+
+
+
+
+
