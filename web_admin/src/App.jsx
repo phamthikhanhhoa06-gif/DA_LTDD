@@ -15,6 +15,9 @@ import AdminLogin from './pages/AdminLogin';
 import UsersPage from './pages/UsersPage';
 import SchoolsPage from './pages/SchoolsPage';
 
+import DocumentModerationPage from './pages/DocumentModerationPage';
+import DocumentManagementPage from './pages/DocumentManagementPage';
+
 import './style.css';
 
 function RequireAuth({ children }) {
@@ -49,6 +52,14 @@ function Layout({ children }) {
         <strong>Admin Student Docs</strong>
         <Link to="/users">Người dùng</Link>
         <Link to="/schools">Trường học</Link>
+
+        <Link to="/documents/moderation">
+          Kiểm duyệt tài liệu
+        </Link>
+        <Link to="/documents/management">
+          Quản lý tài liệu
+        </Link>
+
         <button onClick={logout}>Đăng xuất</button>
       </nav>
 
@@ -80,6 +91,28 @@ export default function App() {
             <RequireAuth>
               <Layout>
                 <SchoolsPage />
+              </Layout>
+            </RequireAuth>
+          }
+        />
+
+        <Route
+          path="/documents/moderation"
+          element={
+            <RequireAuth>
+              <Layout>
+                <DocumentModerationPage />
+              </Layout>
+            </RequireAuth>
+          }
+        />
+
+        <Route
+          path="/documents/management"
+          element={
+            <RequireAuth>
+              <Layout>
+                <DocumentManagementPage />
               </Layout>
             </RequireAuth>
           }
