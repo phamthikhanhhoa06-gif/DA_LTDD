@@ -5,7 +5,7 @@ import {
   Navigate,
   Route,
   Routes,
-  useNavigate
+  useNavigate,
 } from 'react-router-dom';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 
@@ -25,15 +25,21 @@ function RequireAuth({ children }) {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, currentUser => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setReady(true);
     });
+
+    return unsubscribe;
   }, []);
 
-  if (!ready) return <p className="page">Đang tải...</p>;
+  if (!ready) {
+    return <p className="page">Đang kiểm tra đăng nhập...</p>;
+  }
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
 
   return children;
 }
@@ -41,30 +47,40 @@ function RequireAuth({ children }) {
 function Layout({ children }) {
   const navigate = useNavigate();
 
-  const logout = async () => {
-    await signOut(auth);
-    navigate('/login');
-  };
+  async function logout() {
+    try {
+      await signOut(auth);
+      navigate('/login', { replace: true });
+    } catch (error) {
+      console.error('Đăng xuất thất bại:', error);
+    }
+  }
 
   return (
     <div>
       <nav className="nav">
         <strong>Admin Student Docs</strong>
+
         <Link to="/users">Người dùng</Link>
         <Link to="/schools">Trường học</Link>
+        <Link to="/documents/moderation">Kiểm duyệt tài liệu</Link>
+        <Link to="/documents/management">Quản lý tài liệu</Link>
 
-        <Link to="/documents/moderation">
-          Kiểm duyệt tài liệu
-        </Link>
-        <Link to="/documents/management">
-          Quản lý tài liệu
-        </Link>
-
-        <button onClick={logout}>Đăng xuất</button>
+        <button type="button" onClick={logout}>
+          Đăng xuất
+        </button>
       </nav>
 
       <main className="page">{children}</main>
     </div>
+  );
+}
+
+function ProtectedPage({ children }) {
+  return (
+    <RequireAuth>
+      <Layout>{children}</Layout>
+    </RequireAuth>
   );
 }
 
@@ -77,47 +93,40 @@ export default function App() {
         <Route
           path="/users"
           element={
-            <RequireAuth>
-              <Layout>
-                <UsersPage />
-              </Layout>
-            </RequireAuth>
+            <ProtectedPage>
+              <UsersPage />
+            </ProtectedPage>
           }
         />
 
         <Route
           path="/schools"
           element={
-            <RequireAuth>
-              <Layout>
-                <SchoolsPage />
-              </Layout>
-            </RequireAuth>
+            <ProtectedPage>
+              <SchoolsPage />
+            </ProtectedPage>
           }
         />
 
         <Route
           path="/documents/moderation"
           element={
-            <RequireAuth>
-              <Layout>
-                <DocumentModerationPage />
-              </Layout>
-            </RequireAuth>
+            <ProtectedPage>
+              <DocumentModerationPage />
+            </ProtectedPage>
           }
         />
 
         <Route
           path="/documents/management"
           element={
-            <RequireAuth>
-              <Layout>
-                <DocumentManagementPage />
-              </Layout>
-            </RequireAuth>
+            <ProtectedPage>
+              <DocumentManagementPage />
+            </ProtectedPage>
           }
         />
 
+        <Route path="/" element={<Navigate to="/users" replace />} />
         <Route path="*" element={<Navigate to="/users" replace />} />
       </Routes>
     </BrowserRouter>

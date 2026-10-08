@@ -13,12 +13,20 @@ class SocialApi {
   final ApiClient _client = ApiClient();
 
   Future<String> _requireToken() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      throw Exception('Bạn cần đăng nhập để thực hiện thao tác này');
-    }
-    return user.getIdToken(true);
+  final user = FirebaseAuth.instance.currentUser;
+
+  if (user == null) {
+    throw Exception('Bạn cần đăng nhập để thực hiện thao tác này');
   }
+
+  final token = await user.getIdToken(true);
+
+  if (token == null) {
+    throw Exception('Không lấy được Firebase ID Token');
+  }
+
+  return token;
+}
 
 
   Future<List<DocumentModel>> searchDocuments({

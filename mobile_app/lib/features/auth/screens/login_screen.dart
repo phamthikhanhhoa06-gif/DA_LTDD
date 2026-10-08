@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/biometric_service.dart';
 import '../services/auth_api.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -17,6 +18,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordCtrl = TextEditingController();
 
   final _authApi = AuthApi();
+  final _biometricService = BiometricService();
 
   bool _loading = false;
   bool _obscure = true;
@@ -26,6 +28,79 @@ class _LoginScreenState extends State<LoginScreen> {
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _biometricLogin() async {
+    // Sinh trắc học chỉ mở được phiên Firebase đã tồn tại.
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      _showError(
+        'Vui lòng đăng nhập bằng email/mật khẩu ít nhất một lần trước khi dùng sinh trắc học.',
+      );
+      return;
+    }
+
+    setState(() => _loading = true);
+
+    try {
+      // 1. Hiện hộp thoại quét vân tay / Face ID
+      final success = await _biometricService.authenticate();
+
+      if (!success) {
+        if (mounted) {
+          _showError(
+            'Xác thực sinh trắc học thất bại hoặc thiết bị chưa hỗ trợ.',
+          );
+        }
+        return;
+      }
+
+      // 2. Làm mới Firebase user
+      await user.reload();
+
+      final freshUser = FirebaseAuth.instance.currentUser;
+
+      if (freshUser == null) {
+        throw Exception('Không lấy được thông tin người dùng.');
+      }
+
+      // 3. Kiểm tra email đã xác thực chưa
+      if (!freshUser.emailVerified) {
+        if (!mounted) return;
+
+        Navigator.pushReplacementNamed(context, '/verify-email');
+        return;
+      }
+
+      // 4. Lấy token mới và kiểm tra trạng thái tài khoản trên backend
+      final token = await freshUser.getIdToken(true);
+
+      if (token == null) {
+        throw Exception('Không lấy được Firebase ID Token.');
+      }
+
+      // Backend sẽ verify token, kiểm tra user trong SQL,
+      // kiểm tra active / locked.
+      await _authApi.me(token);
+
+      // 5. Thành công -> vào Home
+      if (!mounted) return;
+
+      Navigator.pushReplacementNamed(context, '/home');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        _showError(_firebaseError(e));
+      }
+    } catch (e) {
+      if (mounted) {
+        _showError(e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
   }
 
   Future<void> _login() async {
@@ -39,8 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final email = _emailCtrl.text.trim().toLowerCase();
       final password = _passwordCtrl.text;
 
-      final credential =
-          await FirebaseAuth.instance.signInWithEmailAndPassword(
+      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -100,9 +174,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -117,11 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
               key: _formKey,
               child: Column(
                 children: [
-                  const Icon(
-                    Icons.school,
-                    size: 72,
-                    color: Colors.blue,
-                  ),
+                  const Icon(Icons.school, size: 72, color: Colors.blue),
                   const SizedBox(height: 16),
                   Text(
                     'Đăng nhập',
@@ -182,6 +251,16 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Text('Đăng nhập'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _loading ? null : _biometricLogin,
+                      icon: const Icon(Icons.fingerprint),
+                      label: const Text('Đăng nhập bằng vân tay / Face ID'),
                     ),
                   ),
                   const SizedBox(height: 12),

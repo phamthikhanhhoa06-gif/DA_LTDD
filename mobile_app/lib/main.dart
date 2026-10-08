@@ -5,9 +5,11 @@ import 'features/auth/screens/home_screen.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/register_screen.dart';
 import 'features/auth/screens/verify_email_screen.dart';
+import 'features/profile/screens/profile_screen.dart';
+import 'features/settings/screens/settings_screen.dart';
 import 'firebase_options.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(
@@ -35,6 +37,8 @@ class StudentDocsApp extends StatelessWidget {
         '/register': (_) => const RegisterScreen(),
         '/verify-email': (_) => const VerifyEmailScreen(),
         '/home': (_) => const HomeScreen(),
+        '/profile': (_) => const ProfileScreen(),
+        '/settings': (_) => const SettingsScreen(),
       },
     );
   }

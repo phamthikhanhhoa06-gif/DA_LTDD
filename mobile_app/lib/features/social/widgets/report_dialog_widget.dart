@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/report_model.dart';
 import '../services/social_api.dart';
 
-.
+
 Future<void> showReportDialog({
   required BuildContext context,
   required String loaiDoiTuong,
