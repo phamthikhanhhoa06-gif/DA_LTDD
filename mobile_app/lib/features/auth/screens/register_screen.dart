@@ -158,7 +158,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         // Flutter 3.47: dùng initialValue thay cho value (đã deprecated)
                         DropdownButtonFormField<School>(
                           isExpanded: true,
-                          value: _selectedSchool,
+                          initialValue: _selectedSchool,
                           decoration: const InputDecoration(
                             labelText: 'Trường học',
                             border: OutlineInputBorder(),

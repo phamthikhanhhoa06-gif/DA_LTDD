@@ -19,6 +19,13 @@ app.use(cors({
 }));
 
 app.use(express.json({ limit: '1mb' }));
+
+// Static uploads folder
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'uploads'))
+);
+
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
@@ -26,32 +33,12 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.use(
-  '/uploads',
-  express.static(
-    path.join(__dirname, '../uploads')
-  )
-);
-
-app.use(
-  '/api/auth',
-  require('./routes/auth')
-);
-
-app.use(
-  '/api/documents',
-  require('./routes/documents')
-);
-
-app.use(
-  '/api/admin/users',
-  require('./routes/adminUsers')
-);
-
-app.use(
-  '/api/admin/schools',
-  require('./routes/adminSchools')
-);
+// Routes
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/profile', require('./routes/profile'));
+app.use('/api/documents', require('./routes/documents'));
+app.use('/api/admin/users', require('./routes/adminUsers'));
+app.use('/api/admin/schools', require('./routes/adminSchools'));
 
 app.use((req, res) => {
   res.status(404).json({
@@ -64,18 +51,15 @@ app.use((err, req, res, next) => {
 
   res.status(500).json({
     message: 'Lỗi server',
-
     detail:
       process.env.NODE_ENV === 'production'
         ? undefined
         : err.message
   });
 });
-const port =
-  process.env.PORT || 3000;
+
+const port = process.env.PORT || 3000;
 
 app.listen(port, () => {
-  console.log(
-    `API running at http://localhost:${port}`
-  );
+  console.log(`API running at http://localhost:${port}`);
 });

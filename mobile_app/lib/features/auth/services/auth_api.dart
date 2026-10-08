@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../../core/api_client.dart';
 import '../models/school.dart';
 
@@ -10,7 +12,11 @@ class AuthApi {
     final items = data['items'] as List<dynamic>? ?? [];
 
     return items
-        .map((e) => School.fromJson(e as Map<String, dynamic>))
+        .map(
+          (item) => School.fromJson(
+            item as Map<String, dynamic>,
+          ),
+        )
         .toList();
   }
 
@@ -31,17 +37,71 @@ class AuthApi {
     );
   }
 
-  Future<Map<String, dynamic>> syncEmailVerification(String token) async {
+  Future<Map<String, dynamic>> syncEmailVerification(
+    String token,
+  ) {
     return _client.post(
       '/auth/sync-email-verification',
       token: token,
     );
   }
 
-  Future<Map<String, dynamic>> me(String token) async {
+  Future<Map<String, dynamic>> me(String token) {
     return _client.get(
       '/auth/me',
       token: token,
+    );
+  }
+
+  Future<Map<String, dynamic>> getProfile(
+    String token,
+  ) {
+    return _client.get(
+      '/profile/me',
+      token: token,
+    );
+  }
+
+  Future<Map<String, dynamic>> updateProfile({
+    required String token,
+    String? hoTen,
+    int? maKhoa,
+    String? namHoc,
+    bool? macDinhAnDanh,
+  }) {
+    return _client.put(
+      '/profile/me',
+      token: token,
+      body: {
+        'ho_ten': ?hoTen,
+        'ma_khoa': ?maKhoa,
+        'nam_hoc': ?namHoc,
+        'mac_dinh_an_danh': ?macDinhAnDanh,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> uploadAvatar({
+    required String token,
+    required File file,
+  }) {
+    return _client.uploadAvatar(
+      '/profile/avatar',
+      file,
+      token: token,
+    );
+  }
+
+  Future<Map<String, dynamic>> changePassword({
+    required String token,
+    required String newPassword,
+  }) {
+    return _client.patch(
+      '/profile/password',
+      token: token,
+      body: {
+        'new_password': newPassword,
+      },
     );
   }
 }
