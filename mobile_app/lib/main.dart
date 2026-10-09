@@ -5,8 +5,16 @@ import 'features/auth/screens/home_screen.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/register_screen.dart';
 import 'features/auth/screens/verify_email_screen.dart';
+import 'features/document/screens/my_documents_screen.dart';
+import 'features/document/screens/offline_documents_screen.dart';
+import 'features/document/screens/upload_document_screen.dart';
+import 'features/feedback/screens/feedback_screen.dart';
+import 'features/notifications/screens/notifications_screen.dart';
 import 'features/profile/screens/profile_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
+import 'features/skeleton/app_skeleton.dart';
+import 'features/skeleton/splash_screen.dart';
+import 'features/social/screens/search_screen.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -28,17 +36,35 @@ class StudentDocsApp extends StatelessWidget {
       title: 'Student Docs',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: Colors.blue,
+        colorSchemeSeed: const Color(0xFF0D6EFD),
         useMaterial3: true,
       ),
+
+      // Khởi động từ màn hình Đăng nhập (Auth)
       initialRoute: '/login',
+
       routes: {
+        // Xác thực người dùng (Auth)
         '/login': (_) => const LoginScreen(),
         '/register': (_) => const RegisterScreen(),
         '/verify-email': (_) => const VerifyEmailScreen(),
+
+        // Màn hình chính sau khi đăng nhập
         '/home': (_) => const HomeScreen(),
+        '/main': (_) => const AppSkeleton(),
+        '/splash': (_) => const SplashScreen(),
+
+        // Các tính năng chức năng
+        '/search': (_) => const SearchScreen(),
+        '/notifications': (_) => const NotificationsScreen(),
+        '/feedback': (_) => const FeedbackScreen(),
         '/profile': (_) => const ProfileScreen(),
         '/settings': (_) => const SettingsScreen(),
+
+        // Quản lý tài liệu
+        '/my-documents': (_) => const MyDocumentsScreen(),
+        '/upload-document': (_) => const UploadDocumentScreen(),
+        '/offline-documents': (_) => const OfflineDocumentsScreen(),
       },
     );
   }

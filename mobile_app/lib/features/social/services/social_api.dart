@@ -1,33 +1,32 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:http/http.dart' as http;
 
 import '../../../core/api_client.dart';
-import '../../../core/app_config.dart';
-import '../models/document_model.dart';
 import '../models/comment_model.dart';
+import '../models/document_model.dart';
 import '../models/rating_model.dart';
 import '../models/report_model.dart';
-
 
 class SocialApi {
   final ApiClient _client = ApiClient();
 
+  /// Hàm kiểm tra và lấy Firebase ID Token
   Future<String> _requireToken() async {
-  final user = FirebaseAuth.instance.currentUser;
+    final user = FirebaseAuth.instance.currentUser;
 
-  if (user == null) {
-    throw Exception('Bạn cần đăng nhập để thực hiện thao tác này');
+    if (user == null) {
+      throw Exception('Bạn cần đăng nhập để thực hiện thao tác này');
+    }
+
+    final token = await user.getIdToken(true);
+
+    if (token == null) {
+      throw Exception('Không lấy được token xác thực');
+    }
+
+    return token;
   }
 
-  final token = await user.getIdToken(true);
-
-  if (token == null) {
-    throw Exception('Không lấy được Firebase ID Token');
-  }
-
-  return token;
-}
-
+  // ---------------- Tìm kiếm tài liệu ----------------
 
   Future<List<DocumentModel>> searchDocuments({
     String query = '',
@@ -53,7 +52,9 @@ class SocialApi {
 
     final data = await _client.get('/social/documents/search?$queryString');
     final items = data['items'] as List<dynamic>? ?? [];
-    return items.map((e) => DocumentModel.fromJson(e as Map<String, dynamic>)).toList();
+    return items
+        .map((e) => DocumentModel.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   // ---------------- Bình luận ----------------
@@ -61,7 +62,9 @@ class SocialApi {
   Future<List<CommentModel>> getComments(int maTaiLieu) async {
     final data = await _client.get('/social/documents/$maTaiLieu/comments');
     final items = data['items'] as List<dynamic>? ?? [];
-    return items.map((e) => CommentModel.fromJson(e as Map<String, dynamic>)).toList();
+    return items
+        .map((e) => CommentModel.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<CommentModel> postComment(int maTaiLieu, CommentModel comment) async {
@@ -74,22 +77,12 @@ class SocialApi {
     return CommentModel.fromJson(data);
   }
 
- 
   Future<void> deleteComment(int maBinhLuan) async {
     final token = await _requireToken();
-    final uri = Uri.parse('${AppConfig.apiBaseUrl}/social/comments/$maBinhLuan');
-
-    final res = await http.delete(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
+    await _client.delete(
+      '/social/comments/$maBinhLuan',
+      token: token,
     );
-
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Lỗi xóa bình luận (mã ${res.statusCode})');
-    }
   }
 
   // ---------------- Đánh giá sao ----------------
