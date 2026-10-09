@@ -49,6 +49,7 @@ app.use('/api/documents', require('./routes/documents'));
 // Thông báo in-app & Góp ý/Phản hồi
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/feedback', require('./routes/feedback'));
+app.use('/api/social', require('./routes/social'));
 
 // Quản trị Admin
 app.use('/api/admin/users', require('./routes/adminUsers'));

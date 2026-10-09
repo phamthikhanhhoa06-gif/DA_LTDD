@@ -10,12 +10,10 @@ class UploadDocumentScreen extends StatefulWidget {
   const UploadDocumentScreen({super.key});
 
   @override
-  State<UploadDocumentScreen> createState() =>
-      _UploadDocumentScreenState();
+  State<UploadDocumentScreen> createState() => _UploadDocumentScreenState();
 }
 
-class _UploadDocumentScreenState
-    extends State<UploadDocumentScreen> {
+class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _titleController = TextEditingController();
@@ -80,37 +78,28 @@ class _UploadDocumentScreenState
       final picked = result.single;
 
       if (picked.path == null || picked.path!.isEmpty) {
-        _showMessage(
-          'Không lấy được đường dẫn file.',
-        );
+        _showMessage('Không lấy được đường dẫn file.');
         return;
       }
 
       final file = File(picked.path!);
 
       if (!await file.exists()) {
-        _showMessage(
-          'File không tồn tại trên thiết bị.',
-        );
+        _showMessage('File không tồn tại trên thiết bị.');
         return;
       }
 
       final size = await file.length();
 
-      final extension =
-          (picked.extension ?? '').toLowerCase();
+      final extension = (picked.extension ?? '').toLowerCase();
 
       if (!_allowedExtensions.contains(extension)) {
-        _showMessage(
-          'Định dạng file không được hỗ trợ.',
-        );
+        _showMessage('Định dạng file không được hỗ trợ.');
         return;
       }
 
       if (size > _maxFileSize) {
-        _showMessage(
-          'File vượt quá giới hạn 50 MB.',
-        );
+        _showMessage('File vượt quá giới hạn 50 MB.');
         return;
       }
 
@@ -120,13 +109,9 @@ class _UploadDocumentScreenState
         _selectedFileSize = size;
       });
 
-      _showMessage(
-        'Đã chọn file: ${picked.name}',
-      );
+      _showMessage('Đã chọn file: ${picked.name}');
     } catch (e) {
-      _showMessage(
-        'Không thể chọn file: $e',
-      );
+      _showMessage('Không thể chọn file: $e');
     }
   }
 
@@ -150,35 +135,26 @@ class _UploadDocumentScreenState
       final file = File(photo.path);
 
       if (!await file.exists()) {
-        _showMessage(
-          'Không tìm thấy ảnh vừa chụp.',
-        );
+        _showMessage('Không tìm thấy ảnh vừa chụp.');
         return;
       }
 
       final size = await file.length();
 
       if (size > _maxFileSize) {
-        _showMessage(
-          'Ảnh vượt quá giới hạn 50 MB.',
-        );
+        _showMessage('Ảnh vượt quá giới hạn 50 MB.');
         return;
       }
 
       setState(() {
         _selectedFile = file;
-        _selectedFileName =
-            'anh_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        _selectedFileName = 'anh_${DateTime.now().millisecondsSinceEpoch}.jpg';
         _selectedFileSize = size;
       });
 
-      _showMessage(
-        'Đã chụp ảnh và chọn ảnh làm tài liệu.',
-      );
+      _showMessage('Đã chụp ảnh và chọn ảnh làm tài liệu.');
     } catch (e) {
-      _showMessage(
-        'Không thể mở camera: $e',
-      );
+      _showMessage('Không thể mở camera: $e');
     }
   }
 
@@ -194,25 +170,19 @@ class _UploadDocumentScreenState
     }
 
     if (_selectedFile == null) {
-      _showMessage(
-        'Vui lòng chọn file hoặc chụp ảnh tài liệu.',
-      );
+      _showMessage('Vui lòng chọn file hoặc chụp ảnh tài liệu.');
       return;
     }
 
     if (!await _selectedFile!.exists()) {
-      _showMessage(
-        'File đã chọn không còn tồn tại.',
-      );
+      _showMessage('File đã chọn không còn tồn tại.');
       return;
     }
 
     final size = await _selectedFile!.length();
 
     if (size > _maxFileSize) {
-      _showMessage(
-        'File vượt quá giới hạn 50 MB.',
-      );
+      _showMessage('File vượt quá giới hạn 50 MB.');
       return;
     }
 
@@ -225,14 +195,10 @@ class _UploadDocumentScreenState
         file: _selectedFile!,
         tieuDe: _titleController.text.trim(),
         moTa: _descriptionController.text.trim(),
-        maMonHoc:
-            _parseOptionalInt(_subjectIdController.text),
-        maLoaiTaiLieu:
-            _parseOptionalInt(_typeIdController.text),
-        namHoc:
-            _schoolYearController.text.trim(),
-        tenGiangVien:
-            _teacherController.text.trim(),
+        maMonHoc: _parseOptionalInt(_subjectIdController.text),
+        maLoaiTaiLieu: _parseOptionalInt(_typeIdController.text),
+        namHoc: _schoolYearController.text.trim(),
+        tenGiangVien: _teacherController.text.trim(),
         dangAnDanh: _anonymous,
       );
 
@@ -247,12 +213,7 @@ class _UploadDocumentScreenState
     } catch (e) {
       if (!mounted) return;
 
-      _showMessage(
-        e.toString().replaceFirst(
-              'Exception: ',
-              '',
-            ),
-      );
+      _showMessage(e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (!mounted) return;
 
@@ -301,11 +262,7 @@ class _UploadDocumentScreenState
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   // ============================================================
@@ -315,18 +272,14 @@ class _UploadDocumentScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-          const Color(0xFFF5F9FC),
+      backgroundColor: const Color(0xFFF5F9FC),
 
       appBar: AppBar(
         title: const Text(
           'Đăng tải tài liệu',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor:
-            const Color(0xFF0D47A1),
+        backgroundColor: const Color(0xFF0D47A1),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -353,26 +306,18 @@ class _UploadDocumentScreenState
             SizedBox(
               height: 52,
               child: FilledButton.icon(
-                onPressed:
-                    _isUploading ? null : _upload,
+                onPressed: _isUploading ? null : _upload,
 
                 icon: _isUploading
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child:
-                            CircularProgressIndicator(
-                          strokeWidth: 2,
-                        ),
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(
-                        Icons.cloud_upload_outlined,
-                      ),
+                    : const Icon(Icons.cloud_upload_outlined),
 
                 label: Text(
-                  _isUploading
-                      ? 'Đang upload...'
-                      : 'Đăng tải tài liệu',
+                  _isUploading ? 'Đang upload...' : 'Đăng tải tài liệu',
                 ),
               ),
             ),
@@ -383,9 +328,7 @@ class _UploadDocumentScreenState
               'Tài liệu sau khi upload sẽ ở trạng thái '
               'chờ kiểm duyệt.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.black54,
-              ),
+              style: TextStyle(color: Colors.black54),
             ),
           ],
         ),
@@ -401,25 +344,18 @@ class _UploadDocumentScreenState
     return Card(
       elevation: 0,
 
-      shape: RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.circular(18),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
 
       child: Padding(
         padding: const EdgeInsets.all(18),
 
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
 
           children: [
             const Text(
               'File tài liệu',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 6),
@@ -434,30 +370,18 @@ class _UploadDocumentScreenState
             // --------------------------------------------------
             // FILE PICKER
             // --------------------------------------------------
-
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        _isUploading
-                            ? null
-                            : _pickFile,
+                    onPressed: _isUploading ? null : _pickFile,
 
-                    icon: const Icon(
-                      Icons.folder_open,
-                    ),
+                    icon: const Icon(Icons.folder_open),
 
-                    label: const Text(
-                      'Chọn file',
-                    ),
+                    label: const Text('Chọn file'),
 
-                    style:
-                        OutlinedButton.styleFrom(
-                      padding:
-                          const EdgeInsets.symmetric(
-                        vertical: 14,
-                      ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                   ),
                 ),
@@ -467,28 +391,16 @@ class _UploadDocumentScreenState
                 // ------------------------------------------------
                 // CAMERA
                 // ------------------------------------------------
-
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        _isUploading
-                            ? null
-                            : _takePhoto,
+                    onPressed: _isUploading ? null : _takePhoto,
 
-                    icon: const Icon(
-                      Icons.camera_alt_outlined,
-                    ),
+                    icon: const Icon(Icons.camera_alt_outlined),
 
-                    label: const Text(
-                      'Chụp ảnh',
-                    ),
+                    label: const Text('Chụp ảnh'),
 
-                    style:
-                        OutlinedButton.styleFrom(
-                      padding:
-                          const EdgeInsets.symmetric(
-                        vertical: 14,
-                      ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                   ),
                 ),
@@ -500,24 +412,17 @@ class _UploadDocumentScreenState
             // --------------------------------------------------
             // FILE ĐÃ CHỌN
             // --------------------------------------------------
-
             Container(
               width: double.infinity,
 
-              padding:
-                  const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
 
               decoration: BoxDecoration(
-                color:
-                    const Color(0xFFEAF4FF),
+                color: const Color(0xFFEAF4FF),
 
-                borderRadius:
-                    BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(14),
 
-                border: Border.all(
-                  color:
-                      const Color(0xFF90CAF9),
-                ),
+                border: Border.all(color: const Color(0xFF90CAF9)),
               ),
 
               child: Column(
@@ -525,33 +430,22 @@ class _UploadDocumentScreenState
                   const Icon(
                     Icons.insert_drive_file_outlined,
                     size: 42,
-                    color:
-                        Color(0xFF1565C0),
+                    color: Color(0xFF1565C0),
                   ),
 
                   const SizedBox(height: 8),
 
                   Text(
-                    _selectedFileName ??
-                        'Chưa chọn file',
-                    textAlign:
-                        TextAlign.center,
+                    _selectedFileName ?? 'Chưa chọn file',
+                    textAlign: TextAlign.center,
 
-                    style: const TextStyle(
-                      fontWeight:
-                          FontWeight.w700,
-                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
 
-                  if (_selectedFileSize !=
-                      null) ...[
+                  if (_selectedFileSize != null) ...[
                     const SizedBox(height: 4),
 
-                    Text(
-                      _formatBytes(
-                        _selectedFileSize!,
-                      ),
-                    ),
+                    Text(_formatBytes(_selectedFileSize!)),
                   ],
                 ],
               ),
@@ -570,10 +464,7 @@ class _UploadDocumentScreenState
     return Card(
       elevation: 0,
 
-      shape: RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.circular(18),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
 
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -581,32 +472,25 @@ class _UploadDocumentScreenState
         child: Column(
           children: [
             const Align(
-              alignment:
-                  Alignment.centerLeft,
+              alignment: Alignment.centerLeft,
 
               child: Text(
                 'Thông tin tài liệu',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight:
-                      FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
             ),
 
             const SizedBox(height: 14),
 
             _field(
-              controller:
-                  _titleController,
+              controller: _titleController,
 
               label: 'Tiêu đề *',
 
               icon: Icons.title,
 
               validator: (value) {
-                if (value == null ||
-                    value.trim().isEmpty) {
+                if (value == null || value.trim().isEmpty) {
                   return 'Vui lòng nhập tiêu đề';
                 }
 
@@ -615,63 +499,49 @@ class _UploadDocumentScreenState
             ),
 
             _field(
-              controller:
-                  _descriptionController,
+              controller: _descriptionController,
 
               label: 'Mô tả',
 
-              icon:
-                  Icons.notes_outlined,
+              icon: Icons.notes_outlined,
 
               maxLines: 3,
             ),
 
             _field(
-              controller:
-                  _subjectIdController,
+              controller: _subjectIdController,
 
               label: 'Mã môn học',
 
-              icon:
-                  Icons.menu_book_outlined,
+              icon: Icons.menu_book_outlined,
 
-              keyboardType:
-                  TextInputType.number,
+              keyboardType: TextInputType.number,
             ),
 
             _field(
-              controller:
-                  _typeIdController,
+              controller: _typeIdController,
 
-              label:
-                  'Mã loại tài liệu',
+              label: 'Mã loại tài liệu',
 
-              icon:
-                  Icons.category_outlined,
+              icon: Icons.category_outlined,
 
-              keyboardType:
-                  TextInputType.number,
+              keyboardType: TextInputType.number,
             ),
 
             _field(
-              controller:
-                  _schoolYearController,
+              controller: _schoolYearController,
 
               label: 'Năm học',
 
-              icon:
-                  Icons.calendar_today_outlined,
+              icon: Icons.calendar_today_outlined,
             ),
 
             _field(
-              controller:
-                  _teacherController,
+              controller: _teacherController,
 
-              label:
-                  'Tên giảng viên',
+              label: 'Tên giảng viên',
 
-              icon:
-                  Icons.school_outlined,
+              icon: Icons.school_outlined,
             ),
           ],
         ),
@@ -687,30 +557,22 @@ class _UploadDocumentScreenState
     return Card(
       elevation: 0,
 
-      shape: RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.circular(18),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
 
       child: SwitchListTile(
         value: _anonymous,
 
-        onChanged:
-            _isUploading
-                ? null
-                : (value) {
-                    setState(() {
-                      _anonymous =
-                          value;
-                    });
-                  },
+        onChanged: _isUploading
+            ? null
+            : (value) {
+                setState(() {
+                  _anonymous = value;
+                });
+              },
 
         title: const Text(
           'Đăng tài liệu ẩn danh',
-          style: TextStyle(
-            fontWeight:
-                FontWeight.w700,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
 
         subtitle: const Text(
@@ -718,9 +580,7 @@ class _UploadDocumentScreenState
           'khi hiển thị tài liệu.',
         ),
 
-        secondary: const Icon(
-          Icons.visibility_off_outlined,
-        ),
+        secondary: const Icon(Icons.visibility_off_outlined),
       ),
     );
   }
@@ -730,50 +590,36 @@ class _UploadDocumentScreenState
   // ============================================================
 
   Widget _field({
-    required TextEditingController
-        controller,
+    required TextEditingController controller,
 
     required String label,
 
     required IconData icon,
 
-    String? Function(String?)?
-        validator,
+    String? Function(String?)? validator,
 
     TextInputType? keyboardType,
 
     int maxLines = 1,
   }) {
     return Padding(
-      padding:
-          const EdgeInsets.only(
-        bottom: 12,
-      ),
+      padding: const EdgeInsets.only(bottom: 12),
 
       child: TextFormField(
         controller: controller,
 
         validator: validator,
 
-        keyboardType:
-            keyboardType,
+        keyboardType: keyboardType,
 
         maxLines: maxLines,
 
-        decoration:
-            InputDecoration(
+        decoration: InputDecoration(
           labelText: label,
 
-          prefixIcon:
-              Icon(icon),
+          prefixIcon: Icon(icon),
 
-          border:
-              OutlineInputBorder(
-            borderRadius:
-                BorderRadius.circular(
-              14,
-            ),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
     );

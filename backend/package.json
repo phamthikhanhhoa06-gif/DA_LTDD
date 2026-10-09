@@ -17,6 +17,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.0",
     "firebase-admin": "^14.3.0",
+    "msnodesqlv8": "^5.5.0",
     "mssql": "^12.7.0",
     "multer": "^2.4.0"
   },
