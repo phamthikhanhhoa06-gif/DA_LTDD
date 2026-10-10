@@ -1,5 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'features/auth/screens/home_screen.dart';
 import 'features/auth/screens/login_screen.dart';
@@ -20,6 +23,12 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Khởi tạo cơ sở dữ liệu SQLite cho Web (IndexedDB / WebAssembly)
+  if (kIsWeb) {
+    databaseFactory = databaseFactoryFfiWeb;
+  }
+
+  // Khởi tạo Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
@@ -40,7 +49,7 @@ class StudentDocsApp extends StatelessWidget {
         useMaterial3: true,
       ),
 
-      // Khởi động từ màn hình Đăng nhập (Auth)
+      // Màn hình khởi động mặc định (Xác thực người dùng)
       initialRoute: '/login',
 
       routes: {
@@ -49,19 +58,19 @@ class StudentDocsApp extends StatelessWidget {
         '/register': (_) => const RegisterScreen(),
         '/verify-email': (_) => const VerifyEmailScreen(),
 
-        // Màn hình chính sau khi đăng nhập
+        // Màn hình chính & Điều hướng
         '/home': (_) => const HomeScreen(),
         '/main': (_) => const AppSkeleton(),
         '/splash': (_) => const SplashScreen(),
 
-        // Các tính năng chức năng
+        // Các tính năng cộng đồng & Cá nhân
         '/search': (_) => const SearchScreen(),
         '/notifications': (_) => const NotificationsScreen(),
         '/feedback': (_) => const FeedbackScreen(),
         '/profile': (_) => const ProfileScreen(),
         '/settings': (_) => const SettingsScreen(),
 
-        // Quản lý tài liệu
+        // Quản lý tài liệu học tập
         '/my-documents': (_) => const MyDocumentsScreen(),
         '/upload-document': (_) => const UploadDocumentScreen(),
         '/offline-documents': (_) => const OfflineDocumentsScreen(),

@@ -7,6 +7,7 @@ import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
 import '../services/document_api.dart';
 import '../services/document_local_db.dart';
+import '../../social/widgets/document_social_section.dart';
 
 class DocumentDetailScreen extends StatefulWidget {
   final int documentId;
@@ -46,9 +47,14 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
 
     try {
       final document = await _documentApi.getDocumentDetail(widget.documentId);
-      final offline = await DocumentLocalDb.instance.getDownloadedDocument(
-        widget.documentId,
-      );
+      Map<String, dynamic>? offline;
+      try {
+        offline = await DocumentLocalDb.instance.getDownloadedDocument(
+          widget.documentId,
+        );
+      } catch (_) {
+        // SQLite không khả dụng (ví dụ chạy trên web) -> bỏ qua dữ liệu offline.
+      }
 
       if (!mounted) return;
 
@@ -325,6 +331,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
             const SizedBox(height: 14),
             _buildOfflineCard(),
           ],
+          const SizedBox(height: 14),
+          DocumentSocialSection(maTaiLieu: widget.documentId),
         ],
       ),
     );

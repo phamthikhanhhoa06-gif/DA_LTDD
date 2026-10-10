@@ -4,13 +4,13 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 
-// Cấu hình Firebase Admin & Database
+// Cấu hình Firebase Admin & Database SQL Server
 require('./config/firebaseAdmin');
 require('./config/db');
 
 const app = express();
 
-// Cấu hình CORS
+// Cấu hình CORS (Cho phép kết nối từ Admin Portal & App Flutter)
 const corsOrigin = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',')
   : true;
@@ -22,13 +22,13 @@ app.use(cors({
 
 app.use(express.json({ limit: '1mb' }));
 
-// Static uploads folder (truy cập tài liệu, avatar, ảnh phản hồi...)
+// Thư mục tĩnh phục vụ Uploads (avatar, file tài liệu, ảnh phản hồi...)
 app.use(
   '/uploads',
   express.static(path.join(__dirname, '../uploads'))
 );
 
-// Health check
+// Health check API
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
@@ -36,21 +36,24 @@ app.get('/health', (req, res) => {
   });
 });
 
-// ==================== ROUTES ====================
+// ==================== KHAI BÁO ROUTES ====================
 
-// Auth & Profile
+// 1. Xác thực & Hồ sơ người dùng
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/profile', require('./routes/profile'));
 
-// Tài liệu (Bao gồm router mở rộng: signed URL, đếm view/download, rating)
+// 2. Quản lý Tài liệu (Bao gồm Signed URL, đếm view/download, rating)
 app.use('/api/documents', require('./routes/documentExtensions').router);
 app.use('/api/documents', require('./routes/documents'));
 
-// Thông báo in-app & Góp ý/Phản hồi
+// 3. Tính năng Tương tác & Cộng đồng (Tìm kiếm, Bình luận, Rating, Báo cáo vi phạm)
+app.use('/api/social', require('./routes/social'));
+
+// 4. Thông báo in-app & Góp ý/Phản hồi
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/feedback', require('./routes/feedback'));
 
-// Quản trị Admin
+// 5. Quản trị Admin (Người dùng, Trường học/Khoa, Thống kê, Audit log)
 app.use('/api/admin/users', require('./routes/adminUsers'));
 app.use('/api/admin/schools', require('./routes/adminSchools'));
 app.use('/api/admin/stats', require('./routes/adminStats'));
@@ -58,16 +61,16 @@ app.use('/api/admin/audit-logs', require('./routes/adminAudit'));
 
 // ==================== MIDDLEWARE XỬ LÝ LỖI ====================
 
-// Xử lý 404
+// Xử lý 404 - Endpoint không tồn tại
 app.use((req, res) => {
   res.status(404).json({
     message: 'API không tồn tại'
   });
 });
 
-// Xử lý lỗi hệ thống (500)
+// Xử lý 500 - Lỗi hệ thống Server
 app.use((err, req, res, next) => {
-  console.error(err);
+  console.error('Unhandled Error:', err);
 
   res.status(500).json({
     message: 'Lỗi server',
@@ -78,7 +81,7 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Khởi chạy Server
+// Khởi chạy Server Node.js
 const port = process.env.PORT || 3000;
 
 app.listen(port, () => {

@@ -1,13 +1,18 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "API Node.js cho ứng dụng Student Docs",
+  "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },
-  "keywords": [],
+  "keywords": [
+    "student-docs",
+    "express",
+    "mssql",
+    "firebase"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
@@ -17,6 +22,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.0",
     "firebase-admin": "^14.3.0",
+    "msnodesqlv8": "^5.5.0",
     "mssql": "^12.7.0",
     "multer": "^2.4.0"
   },

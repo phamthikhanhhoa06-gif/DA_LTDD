@@ -20,6 +20,7 @@ import DocumentManagementPage from './pages/DocumentManagementPage';
 import DashboardPage from './pages/DashboardPage';
 import BroadcastNotificationPage from './pages/BroadcastNotificationPage';
 import AuditLogPage from './pages/AuditLogPage';
+import ReportsPage from './pages/social/ReportsPage';
 
 import './style.css';
 
@@ -68,6 +69,7 @@ function Layout({ children }) {
     { path: '/users', icon: '👥', label: 'Quản lý người dùng' },
     { path: '/documents/management', icon: '📁', label: 'Kho tài liệu' },
     { path: '/documents/moderation', icon: '🚩', label: 'Kiểm duyệt & Báo cáo' },
+    { path: '/reports', icon: '⚠️', label: 'Xử lý báo cáo vi phạm' },
     { path: '/audit-logs', icon: '🛡️', label: 'Nhật ký kiểm toán (Audit Log)' },
     { path: '/notifications/broadcast', icon: '📢', label: 'Gửi thông báo hệ thống' },
   ];
@@ -161,7 +163,7 @@ function Layout({ children }) {
             borderBottom: '1px solid #E2E8F0',
             display: 'flex',
             alignItems: 'center',
-            justify: 'space-between',
+            justifyContent: 'space-between',
             padding: '0 24px',
             flexShrink: 0
           }}
@@ -224,6 +226,7 @@ export default function App() {
         <Route path="/documents/moderation" element={<ProtectedPage><DocumentModerationPage /></ProtectedPage>} />
         <Route path="/documents/management" element={<ProtectedPage><DocumentManagementPage /></ProtectedPage>} />
         <Route path="/notifications/broadcast" element={<ProtectedPage><BroadcastNotificationPage /></ProtectedPage>} />
+        <Route path="/reports" element={<ProtectedPage><ReportsPage /></ProtectedPage>} />
         <Route path="/audit-logs" element={<ProtectedPage><AuditLogPage /></ProtectedPage>} />
 
         {/* Fallback Routes */}

@@ -1,34 +1,55 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/api_client.dart';
+import '../models/category_item.dart';
 import '../models/comment_model.dart';
 import '../models/document_model.dart';
 import '../models/rating_model.dart';
 import '../models/report_model.dart';
 
+/// Gọi các API luồng C: /api/social/*
 class SocialApi {
   final ApiClient _client = ApiClient();
 
-  /// Hàm kiểm tra và lấy Firebase ID Token
+  /// Bắt buộc đăng nhập (thao tác ghi: bình luận, đánh giá, báo cáo).
   Future<String> _requireToken() async {
     final user = FirebaseAuth.instance.currentUser;
-
     if (user == null) {
-      throw Exception('Bạn cần đăng nhập để thực hiện thao tác này');
+      throw ApiException(401, 'Bạn cần đăng nhập để thực hiện thao tác này');
     }
-
-    final token = await user.getIdToken(true);
-
+    final token = await user.getIdToken();
     if (token == null) {
-      throw Exception('Không lấy được token xác thực');
+      throw ApiException(401, 'Không lấy được Firebase ID Token');
     }
-
     return token;
   }
 
-  // ---------------- Tìm kiếm tài liệu ----------------
+  /// Không bắt buộc (khách vẫn xem được) — có token thì server biết "của tôi".
+  Future<String?> _optionalToken() async {
+    try {
+      return await FirebaseAuth.instance.currentUser?.getIdToken();
+    } catch (_) {
+      return null;
+    }
+  }
 
-  Future<List<DocumentModel>> searchDocuments({
+  // ---------------- Danh mục bộ lọc ----------------
+
+  Future<CategoryBundle> getCategories() async {
+    final data = await _client.get('/social/categories');
+    List<CategoryItem> parse(String key, String loai) => (data[key] as List<dynamic>? ?? [])
+        .map((e) => CategoryItem.fromJson(loai, e as Map<String, dynamic>))
+        .toList();
+    return CategoryBundle(
+      truong: parse('truong', 'truong'),
+      monHoc: parse('mon_hoc', 'mon_hoc'),
+      loaiTaiLieu: parse('loai_tai_lieu', 'loai_tai_lieu'),
+    );
+  }
+
+  // ---------------- Tìm kiếm ----------------
+
+  Future<SearchResult> searchDocuments({
     String query = '',
     int? maTruong,
     int? maMonHoc,
@@ -43,7 +64,7 @@ class SocialApi {
       if (maTruong != null) 'ma_truong': maTruong.toString(),
       if (maMonHoc != null) 'ma_mon_hoc': maMonHoc.toString(),
       if (maLoai != null) 'ma_loai': maLoai.toString(),
-      if (namHoc != null) 'nam_hoc': namHoc,
+      if (namHoc != null && namHoc.isNotEmpty) 'nam_hoc': namHoc,
       'sort': sort,
       'page': page.toString(),
       'limit': limit.toString(),
@@ -51,20 +72,28 @@ class SocialApi {
     final queryString = Uri(queryParameters: params).query;
 
     final data = await _client.get('/social/documents/search?$queryString');
-    final items = data['items'] as List<dynamic>? ?? [];
-    return items
+    final items = (data['items'] as List<dynamic>? ?? [])
         .map((e) => DocumentModel.fromJson(e as Map<String, dynamic>))
         .toList();
+    return SearchResult(
+      items: items,
+      page: (data['page'] as num?)?.toInt() ?? page,
+      total: (data['total'] as num?)?.toInt() ?? items.length,
+      hasMore: data['has_more'] == true,
+    );
   }
 
   // ---------------- Bình luận ----------------
 
-  Future<List<CommentModel>> getComments(int maTaiLieu) async {
-    final data = await _client.get('/social/documents/$maTaiLieu/comments');
-    final items = data['items'] as List<dynamic>? ?? [];
-    return items
+  /// Trả về cây bình luận (gốc + trả lời) và tổng số bình luận.
+  Future<(List<CommentModel>, int)> getComments(int maTaiLieu) async {
+    final token = await _optionalToken();
+    final data = await _client.get('/social/documents/$maTaiLieu/comments', token: token);
+    final flat = (data['items'] as List<dynamic>? ?? [])
         .map((e) => CommentModel.fromJson(e as Map<String, dynamic>))
         .toList();
+    final total = (data['total'] as num?)?.toInt() ?? flat.length;
+    return (CommentModel.buildTree(flat), total);
   }
 
   Future<CommentModel> postComment(int maTaiLieu, CommentModel comment) async {
@@ -79,13 +108,16 @@ class SocialApi {
 
   Future<void> deleteComment(int maBinhLuan) async {
     final token = await _requireToken();
-    await _client.delete(
-      '/social/comments/$maBinhLuan',
-      token: token,
-    );
+    await _client.delete('/social/comments/$maBinhLuan', token: token);
   }
 
   // ---------------- Đánh giá sao ----------------
+
+  Future<RatingSummary> getRatingSummary(int maTaiLieu) async {
+    final token = await _optionalToken();
+    final data = await _client.get('/social/documents/$maTaiLieu/ratings/summary', token: token);
+    return RatingSummary.fromJson(data);
+  }
 
   Future<void> postRating(int maTaiLieu, RatingModel rating) async {
     final token = await _requireToken();
@@ -98,12 +130,19 @@ class SocialApi {
 
   // ---------------- Báo cáo vi phạm ----------------
 
-  Future<void> postReport(ReportModel report) async {
+  Future<ReportStatus> getReportStatus(int maTaiLieu) async {
+    final token = await _optionalToken();
+    final data = await _client.get('/social/documents/$maTaiLieu/report-status', token: token);
+    return ReportStatus.fromJson(data);
+  }
+
+  Future<ReportResult> postReport(ReportModel report) async {
     final token = await _requireToken();
-    await _client.post(
+    final data = await _client.post(
       '/social/reports',
       body: report.toRequestJson(),
       token: token,
     );
+    return ReportResult.fromJson(data);
   }
 }
