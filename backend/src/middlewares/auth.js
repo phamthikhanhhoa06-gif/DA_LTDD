@@ -102,10 +102,31 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+// Dùng cho các thao tác kiểm duyệt. Middleware này phải được đặt sau
+// requireFirebaseAuth và loadDbUser để req.currentUser luôn là dữ liệu DB mới nhất.
+function requireModeratorOrAdmin(req, res, next) {
+  if (!req.currentUser) {
+    return res.status(401).json({ message: 'Chưa xác thực người dùng' });
+  }
+
+  if (req.currentUser.trang_thai_tai_khoan !== 'active') {
+    return res.status(423).json({ message: 'Tài khoản đã bị khóa' });
+  }
+
+  if (!['admin', 'moderator'].includes(req.currentUser.vai_tro)) {
+    return res.status(403).json({
+      message: 'Bạn không có quyền kiểm duyệt'
+    });
+  }
+
+  next();
+}
+
 module.exports = {
   requireFirebaseAuth,
   loadDbUser,
   requireActiveUser,
   requireVerifiedUser,
-  requireAdmin
+  requireAdmin,
+  requireModeratorOrAdmin
 };

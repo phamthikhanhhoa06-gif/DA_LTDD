@@ -174,7 +174,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 
     // 5. Kiểm tra email đã có trên Firebase chưa
     try {
-      await firebaseAuth.getUserByEmail(email)
+      await firebaseAuth.getUserByEmail(email);
 
       return res.status(409).json({
         message: 'Email đã tồn tại trên Firebase Authentication'

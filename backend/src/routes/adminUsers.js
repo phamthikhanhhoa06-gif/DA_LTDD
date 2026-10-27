@@ -1,6 +1,6 @@
 const express = require('express');
 
-const admin = require('../config/firebaseAdmin');
+const { auth: firebaseAuth } = require('../config/firebaseAdmin');
 const { sql, poolPromise } = require('../config/db');
 const {
   requireFirebaseAuth,
@@ -80,6 +80,10 @@ router.patch('/:id/status', async (req, res, next) => {
     const maNguoiDung = Number(req.params.id);
     const status = String(req.body.trang_thai_tai_khoan || '').trim();
 
+    if (!Number.isInteger(maNguoiDung) || maNguoiDung <= 0) {
+      return res.status(400).json({ message: 'ID người dùng không hợp lệ' });
+    }
+
     if (!['active', 'locked'].includes(status)) {
       return res.status(400).json({
         message: 'trang_thai_tai_khoan phải là active hoặc locked'
@@ -99,41 +103,43 @@ router.patch('/:id/status', async (req, res, next) => {
     const target = findResult.recordset[0];
 
     if (!target) {
-      return res.status(404).json({
-        message: 'Không tìm thấy người dùng'
-      });
+      return res.status(404).json({ message: 'Không tìm thấy người dùng' });
     }
 
-    if (
-      target.ma_nguoi_dung === req.currentUser.ma_nguoi_dung &&
-      status === 'locked'
-    ) {
+    if (target.ma_nguoi_dung === req.currentUser.ma_nguoi_dung && status === 'locked') {
+      return res.status(400).json({ message: 'Admin không thể tự khóa chính mình' });
+    }
+
+    if (target.vai_tro === 'admin' && status === 'locked') {
+      return res.status(400).json({ message: 'Không thể khóa tài khoản Admin' });
+    }
+
+    // Đồng bộ sang Firebase
+    try {
+      await firebaseAuth.updateUser(target.uid_firebase, {
+        disabled: status === 'locked'
+      });
+    } catch (fbErr) {
+      console.error('[ADMIN USERS] Firebase updateUser lỗi:', fbErr.code, fbErr.message);
       return res.status(400).json({
-        message: 'Admin không thể tự khóa chính mình'
+        message: 'Không cập nhật được trạng thái trên Firebase',
+        detail: fbErr.message
       });
     }
-
-    // Đồng bộ khóa/mở khóa sang Firebase
-    await firebaseAuth.updateUser(target.uid_firebase, {
-      disabled: status === 'locked'
-    });
 
     const updateResult = await pool.request()
       .input('id', sql.Int, maNguoiDung)
       .input('status', sql.VarChar(20), status)
       .query(`
         UPDATE NGUOI_DUNG
-        SET
-          trang_thai_tai_khoan = @status,
-          ngay_cap_nhat = SYSUTCDATETIME()
+        SET trang_thai_tai_khoan = @status,
+            ngay_cap_nhat = SYSUTCDATETIME()
         OUTPUT INSERTED.*
         WHERE ma_nguoi_dung = @id
       `);
 
     res.json({
-      message: status === 'locked'
-        ? 'Đã khóa tài khoản'
-        : 'Đã mở khóa tài khoản',
+      message: status === 'locked' ? 'Đã khóa tài khoản' : 'Đã mở khóa tài khoản',
       user: updateResult.recordset[0]
     });
   } catch (err) {

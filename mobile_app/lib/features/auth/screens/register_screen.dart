@@ -114,7 +114,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await credential.user?.sendEmailVerification();
 
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/verify-email');
+      Navigator.pushReplacementNamed(context, '/verify-email', arguments: true);
     } on FirebaseAuthException catch (e) {
       _showError(e.message ?? 'Lỗi Firebase');
     } catch (e) {
@@ -148,10 +148,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     key: _formKey,
                     child: Column(
                       children: [
-                        const Icon(
-                          Icons.app_registration,
-                          size: 64,
-                          color: Colors.blue,
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            color: Colors.blue.shade50,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.school_rounded,
+                            size: 48,
+                            color: Colors.blue,
+                          ),
                         ),
                         const SizedBox(height: 16),
 
@@ -161,8 +169,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           initialValue: _selectedSchool,
                           decoration: const InputDecoration(
                             labelText: 'Trường học',
-                            border: OutlineInputBorder(),
                             prefixIcon: Icon(Icons.school),
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 16,
+                            ),
                           ),
                           selectedItemBuilder: (context) {
                             return _schools.map((school) {

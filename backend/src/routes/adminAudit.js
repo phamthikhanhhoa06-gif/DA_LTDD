@@ -58,7 +58,6 @@ router.get(
           nk.loai_thuc_the,
           nk.ma_thuc_the,
           nk.chi_tiet,
-          nk.ip_address,
           nk.ngay_tao,
           u.email AS email_nguoi_thuc_hien,
           u.ho_ten AS ho_ten_nguoi_thuc_hien,

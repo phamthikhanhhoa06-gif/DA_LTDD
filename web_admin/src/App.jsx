@@ -11,6 +11,7 @@ import {
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 
 import { auth } from './firebase';
+import api from './api';
 
 import AdminLogin from './pages/AdminLogin';
 import UsersPage from './pages/UsersPage';
@@ -25,15 +26,44 @@ import ReportsPage from './pages/social/ReportsPage';
 import './style.css';
 
 // Component bảo vệ Route bắt buộc đăng nhập
-function RequireAuth({ children }) {
+function RequireAuth({ children, allowedRoles }) {
   const [ready, setReady] = useState(false);
-  const [user, setUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [dbUser, setDbUser] = useState(null);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, currentUser => {
-      setUser(currentUser);
-      setReady(true);
+    let disposed = false;
+    let authVersion = 0;
+
+    const unsubscribe = onAuthStateChanged(auth, firebaseUser => {
+      const requestVersion = ++authVersion;
+
+      if (!firebaseUser) {
+        setCurrentUser(null);
+        setDbUser(null);
+        setReady(true);
+        return;
+      }
+
+      setCurrentUser(firebaseUser);
+      setReady(false);
+
+      api.get('/auth/me')
+        .then(({ data }) => {
+          if (!disposed && requestVersion === authVersion) setDbUser(data.user);
+        })
+        .catch(() => {
+          if (!disposed && requestVersion === authVersion) setDbUser(null);
+        })
+        .finally(() => {
+          if (!disposed && requestVersion === authVersion) setReady(true);
+        });
     });
+
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
   }, []);
 
   if (!ready) {
@@ -44,13 +74,20 @@ function RequireAuth({ children }) {
     );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!currentUser || !dbUser) return <Navigate to="/login" replace />;
 
-  return children;
+  if (
+    dbUser.trang_thai_tai_khoan !== 'active' ||
+    (allowedRoles && !allowedRoles.includes(dbUser.vai_tro))
+  ) {
+    return <Navigate to={['admin', 'moderator'].includes(dbUser.vai_tro) ? '/dashboard' : '/login'} replace />;
+  }
+
+  return children(dbUser);
 }
 
 // Component Layout dùng chung có Sidebar & Header
-function Layout({ children }) {
+function Layout({ children, user }) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -65,9 +102,9 @@ function Layout({ children }) {
 
   const navItems = [
     { path: '/dashboard', icon: '📊', label: 'Tổng quan (Dashboard)' },
-    { path: '/schools', icon: '🏫', label: 'Quản trị miền EDU & Trường' },
-    { path: '/users', icon: '👥', label: 'Quản lý người dùng' },
-    { path: '/documents/management', icon: '📁', label: 'Kho tài liệu' },
+    { path: '/schools', icon: '🏫', label: 'Quản trị miền EDU & Trường', roles: ['admin'] },
+    { path: '/users', icon: '👥', label: 'Quản lý người dùng', roles: ['admin'] },
+    { path: '/documents/management', icon: '📁', label: 'Kho tài liệu', roles: ['admin'] },
     { path: '/documents/moderation', icon: '🚩', label: 'Kiểm duyệt & Báo cáo' },
     { path: '/reports', icon: '⚠️', label: 'Xử lý báo cáo vi phạm' },
     { path: '/audit-logs', icon: '🛡️', label: 'Nhật ký kiểm toán (Audit Log)' },
@@ -104,7 +141,7 @@ function Layout({ children }) {
             HỆ THỐNG QUẢN TRỊ
           </span>
 
-          {navItems.map((item) => {
+          {navItems.filter((item) => !item.roles || item.roles.includes(user.vai_tro)).map((item) => {
             const isActive = location.pathname === item.path;
             return (
               <Link
@@ -205,10 +242,10 @@ function Layout({ children }) {
 }
 
 // Bọc Protect Component
-function ProtectedPage({ children }) {
+function ProtectedPage({ children, allowedRoles = ['admin', 'moderator'] }) {
   return (
-    <RequireAuth>
-      <Layout>{children}</Layout>
+    <RequireAuth allowedRoles={allowedRoles}>
+      {(user) => <Layout user={user}>{children}</Layout>}
     </RequireAuth>
   );
 }
@@ -221,10 +258,10 @@ export default function App() {
         <Route path="/login" element={<AdminLogin />} />
 
         <Route path="/dashboard" element={<ProtectedPage><DashboardPage /></ProtectedPage>} />
-        <Route path="/users" element={<ProtectedPage><UsersPage /></ProtectedPage>} />
-        <Route path="/schools" element={<ProtectedPage><SchoolsPage /></ProtectedPage>} />
-        <Route path="/documents/moderation" element={<ProtectedPage><DocumentModerationPage /></ProtectedPage>} />
-        <Route path="/documents/management" element={<ProtectedPage><DocumentManagementPage /></ProtectedPage>} />
+        <Route path="/users" element={<ProtectedPage allowedRoles={['admin']}><UsersPage /></ProtectedPage>} />
+        <Route path="/schools" element={<ProtectedPage allowedRoles={['admin']}><SchoolsPage /></ProtectedPage>} />
+        <Route path="/documents/moderation" element={<ProtectedPage allowedRoles={['admin', 'moderator']}><DocumentModerationPage /></ProtectedPage>} />
+        <Route path="/documents/management" element={<ProtectedPage allowedRoles={['admin']}><DocumentManagementPage /></ProtectedPage>} />
         <Route path="/notifications/broadcast" element={<ProtectedPage><BroadcastNotificationPage /></ProtectedPage>} />
         <Route path="/reports" element={<ProtectedPage><ReportsPage /></ProtectedPage>} />
         <Route path="/audit-logs" element={<ProtectedPage><AuditLogPage /></ProtectedPage>} />

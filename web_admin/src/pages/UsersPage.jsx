@@ -13,6 +13,7 @@ export default function UsersPage() {
   const [total, setTotal] = useState(0);
 
   const [loading, setLoading] = useState(false);
+  const [processingId, setProcessingId] = useState(null);
   const [error, setError] = useState('');
 
   async function loadUsers(pageValue = page, keywordValue = keyword) {
@@ -23,7 +24,7 @@ export default function UsersPage() {
       const res = await api.get('/admin/users', {
         params: {
           q: keywordValue,
-          search: keywordValue, // để tương thích nếu backend dùng search
+          search: keywordValue,
           page: pageValue,
           limit: LIMIT,
         },
@@ -31,9 +32,6 @@ export default function UsersPage() {
 
       const data = res.data || {};
 
-      // Tương thích cả 2 kiểu backend:
-      // { items: [...], total: 10 }
-      // hoặc { users: [...] }
       const list = data.items || data.users || [];
       const count = data.total ?? list.length;
 
@@ -76,9 +74,10 @@ export default function UsersPage() {
       return;
     }
 
+    setProcessingId(user.ma_nguoi_dung);
+
     try {
       await api.patch(`/admin/users/${user.ma_nguoi_dung}/status`, {
-        // gửi cả 2 field để tương thích với backend bạn đang dùng
         action,
         trang_thai_tai_khoan: nextStatus,
       });
@@ -90,6 +89,8 @@ export default function UsersPage() {
           err.message ||
           'Không cập nhật được trạng thái',
       );
+    } finally {
+      setProcessingId(null);
     }
   }
 
@@ -104,6 +105,8 @@ export default function UsersPage() {
       return;
     }
 
+    setProcessingId(user.ma_nguoi_dung);
+
     try {
       await api.patch(`/admin/users/${user.ma_nguoi_dung}/role`, {
         vai_tro: nextRole,
@@ -116,6 +119,8 @@ export default function UsersPage() {
           err.message ||
           'Không cập nhật được vai trò',
       );
+    } finally {
+      setProcessingId(null);
     }
   }
 
@@ -153,56 +158,78 @@ export default function UsersPage() {
       {loading ? (
         <p>Đang tải...</p>
       ) : (
-        <div className="card">
-          <table>
+        <div className="card" style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: '50px' }} />
+              <col style={{ width: '220px' }} />
+              <col style={{ width: '160px' }} />
+              <col style={{ width: '220px' }} />
+              <col style={{ width: '80px' }} />
+              <col style={{ width: '100px' }} />
+              <col style={{ width: '100px' }} />
+              <col style={{ width: '100px' }} />
+              <col style={{ width: '200px' }} />
+            </colgroup>
+
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Email</th>
-                <th>Họ tên</th>
-                <th>Trường</th>
-                <th>Khoa</th>
-                <th>Vai trò</th>
-                <th>Tài khoản</th>
-                <th>Xác thực</th>
-                <th>Thao tác</th>
+                <th style={{ textAlign: 'center' }}>ID</th>
+                <th style={{ textAlign: 'left' }}>Email</th>
+                <th style={{ textAlign: 'left' }}>Họ tên</th>
+                <th style={{ textAlign: 'left' }}>Trường</th>
+                <th style={{ textAlign: 'center' }}>Khoa</th>
+                <th style={{ textAlign: 'center' }}>Vai trò</th>
+                <th style={{ textAlign: 'center' }}>Tài khoản</th>
+                <th style={{ textAlign: 'center' }}>Xác thực</th>
+                <th style={{ textAlign: 'center' }}>Thao tác</th>
               </tr>
             </thead>
 
             <tbody>
               {users.map((user) => (
                 <tr key={user.ma_nguoi_dung}>
-                  <td>{user.ma_nguoi_dung}</td>
-                  <td>{user.email}</td>
-                  <td>{user.ho_ten || '-'}</td>
-                  <td>{user.ten_truong || '-'}</td>
-                  <td>{user.ten_khoa || '-'}</td>
-                  <td>
+                  <td style={{ textAlign: 'center', fontWeight: '500' }}>{user.ma_nguoi_dung}</td>
+                  <td style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={user.email}>
+                    {user.email}
+                  </td>
+                  <td style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={user.ho_ten || '-'}>
+                    {user.ho_ten || '-'}
+                  </td>
+                  <td style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={user.ten_truong || '-'}>
+                    {user.ten_truong || '-'}
+                  </td>
+                  <td style={{ textAlign: 'center' }}>{user.ten_khoa || '-'}</td>
+                  <td style={{ textAlign: 'center' }}>
                     <span className={`badge role-${user.vai_tro}`}>
                       {user.vai_tro}
                     </span>
                   </td>
-                  <td>{user.trang_thai_tai_khoan}</td>
-                  <td>{user.trang_thai_xac_thuc}</td>
-                  <td className="actions">
-                    <button
-                      type="button"
-                      onClick={() => changeStatus(user)}
-                    >
-                      {user.trang_thai_tai_khoan === 'locked'
-                        ? 'Mở khóa'
-                        : 'Khóa'}
-                    </button>
+                  <td style={{ textAlign: 'center' }}>{user.trang_thai_tai_khoan}</td>
+                  <td style={{ textAlign: 'center' }}>{user.trang_thai_xac_thuc}</td>
+                  <td className="actions" style={{ textAlign: 'center' }}>
+                    {user.vai_tro !== 'admin' ? (
+                      <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          disabled={processingId !== null}
+                          onClick={() => changeStatus(user)}
+                          style={{ minWidth: '78px', padding: '5px 10px' }}
+                        >
+                          {user.trang_thai_tai_khoan === 'locked' ? 'Mở khóa' : 'Khóa'}
+                        </button>
 
-                    {user.vai_tro !== 'admin' && (
-                      <button
-                        type="button"
-                        onClick={() => toggleModerator(user)}
-                      >
-                        {user.vai_tro === 'moderator'
-                          ? 'Thu hồi Mod'
-                          : 'Cấp Mod'}
-                      </button>
+                        <button
+                          type="button"
+                          disabled={processingId !== null}
+                          onClick={() => toggleModerator(user)}
+                          style={{ minWidth: '88px', padding: '5px 10px' }}
+                        >
+                          {user.vai_tro === 'moderator' ? 'Thu hồi Mod' : 'Cấp Mod'}
+                        </button>
+                      </div>
+                    ) : (
+                      <span style={{ color: '#aaa', fontStyle: 'italic', fontSize: '13px' }}>—</span>
                     )}
                   </td>
                 </tr>
@@ -210,7 +237,7 @@ export default function UsersPage() {
 
               {users.length === 0 && (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center' }}>
+                  <td colSpan="9" style={{ textAlign: 'center', padding: '24px 0' }}>
                     Không có dữ liệu
                   </td>
                 </tr>

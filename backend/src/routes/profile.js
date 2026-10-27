@@ -14,40 +14,33 @@ const {
 
 const router = express.Router();
 
-const uploadDir = path.join(__dirname, '../uploads');
+// `server.js` exposes backend/uploads at /uploads. Keep avatar files there.
+const uploadDir = path.join(__dirname, '../../uploads/avatars');
 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
+  destination: (req, file, cb) => cb(null, uploadDir),
   filename: (req, file, cb) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    const safeName = `${req.firebaseToken.uid}-${Date.now()}${extension}`;
-    cb(null, safeName);
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    cb(null, `${req.firebaseToken.uid}-${Date.now()}${ext}`);
   }
 });
+const allowedExt = ['.jpg', '.jpeg', '.png', '.webp', '.heic'];
+const allowedMime = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'application/octet-stream'];
 
 const upload = multer({
   storage,
-  limits: {
-    fileSize: 5 * 1024 * 1024
-  },
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowed = [
-      'image/jpeg',
-      'image/png',
-      'image/webp'
-    ];
+    const ext = path.extname(file.originalname).toLowerCase();
+    const mimeOk = allowedMime.includes(file.mimetype) || file.mimetype.startsWith('image/');
+    const extOk = allowedExt.includes(ext);
 
-    if (!allowed.includes(file.mimetype)) {
-      return cb(new Error('Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP'));
-    }
-
-    cb(null, true);
+    if (extOk && mimeOk) return cb(null, true);
+    cb(new Error('Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP'));
   }
 });
 
@@ -140,27 +133,29 @@ router.put('/me', async (req, res, next) => {
 });
 
 // POST /api/profile/avatar
-router.post('/avatar', upload.single('avatar'), async (req, res, next) => {
+router.post('/avatar', (req, res, next) => {
+  upload.single('avatar')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({ message: 'Ảnh vượt quá 5MB' });
+    }
+    if (err) {
+      return res.status(400).json({ message: err.message });
+    }
+    next();
+  });
+}, async (req, res, next) => {
   try {
     if (!req.file) {
-      return res.status(400).json({
-        message: 'Vui lòng chọn ảnh đại diện'
-      });
+      return res.status(400).json({ message: 'Vui lòng chọn ảnh đại diện' });
     }
-
-    const avatarUrl =
-      `/uploads/${req.file.filename}`;
-
+    const avatarUrl = `/uploads/avatars/${req.file.filename}`;
     const pool = await poolPromise;
-
     const result = await pool.request()
       .input('uid', sql.VarChar(128), req.firebaseToken.uid)
       .input('avatarUrl', sql.NVarChar(1000), avatarUrl)
       .query(`
         UPDATE NGUOI_DUNG
-        SET
-          link_anh_dai_dien = @avatarUrl,
-          ngay_cap_nhat = SYSUTCDATETIME()
+        SET link_anh_dai_dien = @avatarUrl, ngay_cap_nhat = SYSUTCDATETIME()
         OUTPUT INSERTED.*
         WHERE uid_firebase = @uid
       `);
@@ -170,18 +165,6 @@ router.post('/avatar', upload.single('avatar'), async (req, res, next) => {
       user: result.recordset[0]
     });
   } catch (err) {
-    if (err instanceof multer.MulterError) {
-      return res.status(400).json({
-        message: 'Ảnh không hợp lệ hoặc vượt quá 5MB'
-      });
-    }
-
-    if (err.message?.includes('Chỉ chấp nhận')) {
-      return res.status(400).json({
-        message: err.message
-      });
-    }
-
     next(err);
   }
 });

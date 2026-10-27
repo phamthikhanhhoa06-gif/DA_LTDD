@@ -27,18 +27,27 @@ export default function AdminLogin() {
       // 1. Xác thực thông tin đăng nhập với Firebase Auth
       await signInWithEmailAndPassword(auth, email.trim(), password);
 
-      // 2. Lấy thông tin vai trò từ Backend API
+      // 2. Lấy thông tin vai trò & trạng thái tài khoản từ Backend API
       const res = await api.get('/auth/me');
+      const user = res.data.user;
 
-      // 3. Kiểm tra vai trò xem có phải Admin hay không
-      if (res.data.user.vai_tro !== 'admin') {
+      // 3. Kiểm tra vai trò (Admin/Moderator) và trạng thái hoạt động
+      if (
+        !['admin', 'moderator'].includes(user.vai_tro) ||
+        user.trang_thai_tai_khoan !== 'active'
+      ) {
         await signOut(auth);
-        setError('Tài khoản này không có quyền truy cập Admin!');
+        setError('Tài khoản không có quyền vào khu vực quản trị!');
         return;
       }
 
-      // 4. Điều hướng tới Bảng điều khiển (Dashboard)
-      navigate('/dashboard');
+      // 4. Điều hướng tới trang phù hợp với từng vai trò
+      navigate(
+        user.vai_tro === 'admin'
+          ? '/users'
+          : '/documents/moderation',
+        { replace: true }
+      );
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -53,18 +62,18 @@ export default function AdminLogin() {
   return (
     <div className="login-page">
       <form className="card login-card" onSubmit={login}>
-        <h2>Admin Login</h2>
+        <h2>Quản trị hệ thống</h2>
 
         {error && <p className="error" role="alert">{error}</p>}
 
         <div className="form-group">
-          <label htmlFor="email">Email Admin</label>
+          <label htmlFor="email">Email Admin / Moderator</label>
           <input
             id="email"
             type="email"
             value={email}
             onChange={e => setEmail(e.target.value)}
-            placeholder="admin@huit.edu.vn"
+            placeholder="nguoiquanti@huit.edu.vn"
             disabled={loading}
             required
           />

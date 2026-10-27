@@ -305,7 +305,7 @@ class DocumentApi {
   }
 
   // ============================================================
-  // TẠO SIGNED URL 5 PHÚT
+  // LẤY URL TẢI TÀI LIỆU TỪ BACKEND
   // ============================================================
 
   Future<String>
@@ -360,7 +360,7 @@ class DocumentApi {
   }
 
   // ============================================================
-  // TẢI FILE TỪ SIGNED URL
+  // TẢI NỘI DUNG FILE TỪ URL DO BACKEND CUNG CẤP
   // ============================================================
 
   Future<List<int>>

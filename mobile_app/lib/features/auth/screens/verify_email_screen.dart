@@ -16,8 +16,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   final _authApi = AuthApi();
 
   bool _loading = false;
+  bool _resending = false;
   int _cooldown = 0;
   Timer? _timer;
+  bool _receivedInitialCooldown = false;
 
   User? get _user => FirebaseAuth.instance.currentUser;
 
@@ -27,10 +29,22 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     super.dispose();
   }
 
-  void _startCooldown() {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    // The registration flow has already sent an email once.
+    if (!_receivedInitialCooldown &&
+        ModalRoute.of(context)?.settings.arguments == true) {
+      _receivedInitialCooldown = true;
+      _startCooldown();
+    }
+  }
+
+  void _startCooldown({int seconds = 60}) {
     _timer?.cancel();
 
-    setState(() => _cooldown = 60);
+    setState(() => _cooldown = seconds);
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -55,13 +69,26 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       return;
     }
 
-    if (_cooldown > 0) return;
+    if (_cooldown > 0 || _resending) return;
+
+    setState(() => _resending = true);
 
     try {
       await user.sendEmailVerification();
       _startCooldown();
+      if (mounted) setState(() => _resending = false);
       _showMessage('Đã gửi lại email xác thực');
     } on FirebaseAuthException catch (e) {
+      if (e.code == 'too-many-requests') {
+        _startCooldown(seconds: 600);
+        if (mounted) setState(() => _resending = false);
+        _showMessage(
+          'Firebase đang tạm giới hạn việc gửi email từ thiết bị này. '
+          'Vui lòng chờ ít nhất 10 phút rồi thử lại.',
+        );
+        return;
+      }
+      if (mounted) setState(() => _resending = false);
       _showMessage(e.message ?? 'Không gửi được email xác thực');
     }
   }
@@ -87,7 +114,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
       if (!freshUser.emailVerified) {
         _showMessage(
-            'Email vẫn chưa được xác thực. Vui lòng kiểm tra hộp thư.');
+          'Email vẫn chưa được xác thực. Vui lòng kiểm tra hộp thư.',
+        );
         return;
       }
 
@@ -118,9 +146,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -182,8 +209,16 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: _cooldown > 0 ? null : _resendEmail,
-                    icon: const Icon(Icons.refresh),
+                    onPressed: _cooldown > 0 || _resending
+                        ? null
+                        : _resendEmail,
+                    icon: _resending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
                     label: Text(
                       _cooldown > 0
                           ? 'Gửi lại sau $_cooldown giây'
@@ -192,10 +227,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextButton(
-                  onPressed: _logout,
-                  child: const Text('Đăng xuất'),
-                ),
+                TextButton(onPressed: _logout, child: const Text('Đăng xuất')),
               ],
             ),
           ),

@@ -223,7 +223,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Link này có hiệu lực trong 5 phút. Bấm nút bên dưới để tải tài liệu.',
+                'Bấm nút bên dưới để tải tài liệu.',
               ),
               const SizedBox(height: 14),
               Container(
@@ -468,7 +468,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
                       )
                     : const Icon(Icons.link),
                 label: Text(
-                  _isCreatingLink ? 'Đang tạo link...' : 'Tạo link tải 5 phút',
+                  _isCreatingLink ? 'Đang tạo link...' : 'Tạo link tải',
                 ),
               ),
             ),
@@ -501,7 +501,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Link tải đang hoạt động trong 5 phút:',
+            'Link tải',
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),

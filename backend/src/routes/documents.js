@@ -10,7 +10,9 @@ const {
   requireFirebaseAuth,
   loadDbUser,
   requireActiveUser,
-  requireVerifiedUser
+  requireVerifiedUser,
+  requireAdmin,
+  requireModeratorOrAdmin
 } = require('../middlewares/auth');
 
 const router = express.Router();
@@ -149,55 +151,6 @@ const upload = multer({
     cb(null, true);
   }
 });
-
-/*
-|--------------------------------------------------------------------------
-| MIDDLEWARE QUYỀN MODERATOR / ADMIN
-|--------------------------------------------------------------------------
-*/
-
-function requireModerator(req, res, next) {
-  if (!req.currentUser) {
-    return res.status(401).json({
-      message: 'Chưa xác thực người dùng'
-    });
-  }
-
-  if (
-    req.currentUser.vai_tro !== 'moderator' &&
-    req.currentUser.vai_tro !== 'admin'
-  ) {
-    return res.status(403).json({
-      message:
-        'Chỉ Moderator hoặc Admin mới có quyền kiểm duyệt'
-    });
-  }
-
-  next();
-}
-
-/*
-|--------------------------------------------------------------------------
-| ADMIN ONLY
-|--------------------------------------------------------------------------
-*/
-
-function requireAdmin(req, res, next) {
-  if (!req.currentUser) {
-    return res.status(401).json({
-      message: 'Chưa xác thực người dùng'
-    });
-  }
-
-  if (req.currentUser.vai_tro !== 'admin') {
-    return res.status(403).json({
-      message:
-        'Chỉ Admin mới có quyền quản lý tài liệu'
-    });
-  }
-
-  next();
-}
 
 /*
 |--------------------------------------------------------------------------
@@ -825,7 +778,7 @@ router.get(
   requireFirebaseAuth,
   loadDbUser,
   requireActiveUser,
-  requireModerator,
+  requireModeratorOrAdmin,
 
   async (req, res, next) => {
     try {
@@ -1522,7 +1475,7 @@ router.post(
   requireFirebaseAuth,
   loadDbUser,
   requireActiveUser,
-  requireModerator,
+  requireModeratorOrAdmin,
 
   async (req, res, next) => {
     try {
@@ -1814,7 +1767,7 @@ router.post(
   requireFirebaseAuth,
   loadDbUser,
   requireActiveUser,
-  requireModerator,
+  requireModeratorOrAdmin,
 
   async (req, res, next) => {
     try {

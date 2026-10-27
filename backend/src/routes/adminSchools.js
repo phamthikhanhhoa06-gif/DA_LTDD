@@ -24,7 +24,7 @@ function isPositiveInteger(value) {
 function handleSqlUniqueError(err, res, next) {
   if ([2601, 2627].includes(err.number)) {
     return res.status(409).json({
-      message: 'Mã trường hoặc miền email EDU đã tồn tại',
+      message: 'Tên trường, mã trường hoặc miền email EDU đã tồn tại',
     });
   }
 

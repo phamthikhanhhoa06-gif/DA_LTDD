@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-
+import '../../../core/app_config.dart';
 import '../../auth/services/auth_api.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -25,7 +25,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _saving = false;
   bool _anonymous = false;
 
-  String? _avatarUrl;
+  String? _avatarPath;
   int _docCount = 0;
   int _downloadCount = 0;
   String _schoolName = 'Đại học Công Thương TP.HCM (HUIT)';
@@ -71,7 +71,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         _anonymous = user['mac_dinh_an_danh'] == true ||
             user['mac_dinh_an_danh'] == 1;
-        _avatarUrl = user['link_anh_dai_dien']?.toString();
+        _avatarPath = user['link_anh_dai_dien']?.toString();
         _docCount = user['so_tai_lieu'] ?? 0;
         _downloadCount = user['so_luot_tai'] ?? 0;
         if (user['ten_truong'] != null && user['ten_truong'].toString().isNotEmpty) {
@@ -135,8 +135,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final user = data['user'] as Map<String, dynamic>;
 
       setState(() {
-        _avatarUrl = user['link_anh_dai_dien']?.toString();
+        _avatarPath = user['link_anh_dai_dien']?.toString();
       });
+
+      debugPrint('Avatar path from backend: $_avatarPath');
+      debugPrint('Avatar full URL: ${AppConfig.resolveFileUrl(_avatarPath)}');
 
       _showMessage('Đã cập nhật ảnh đại diện');
     } catch (e) {
@@ -148,6 +151,66 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message.replaceFirst('Exception: ', ''))),
+    );
+  }
+
+  Widget _buildAvatar() {
+    final avatarUrl = AppConfig.resolveFileUrl(_avatarPath);
+    return Stack(
+      children: [
+        GestureDetector(
+          onTap: _pickAvatar,
+          child: ClipOval(
+            child: Container(
+              width: 96,
+              height: 96,
+              color: Colors.blue.shade100,
+              child: avatarUrl.isEmpty
+                  ? const Icon(
+                      Icons.person,
+                      size: 54,
+                      color: Colors.blue,
+                    )
+                  : Image.network(
+                      avatarUrl,
+                      key: ValueKey(avatarUrl),
+                      width: 96,
+                      height: 96,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        debugPrint('Avatar load error: $error');
+                        debugPrint('Avatar URL: $avatarUrl');
+                        return const Icon(
+                          Icons.person,
+                          size: 54,
+                          color: Colors.blue,
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: Material(
+            color: Theme.of(context).colorScheme.primary,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _pickAvatar,
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(
+                  Icons.camera_alt,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -184,38 +247,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Center(
                 child: Column(
                   children: [
-                    Stack(
-                      children: [
-                        GestureDetector(
-                          onTap: _pickAvatar,
-                          child: CircleAvatar(
-                            radius: 46,
-                            backgroundColor: Colors.blue.shade100,
-                            backgroundImage: _avatarUrl != null
-                                ? NetworkImage(_avatarUrl!)
-                                : null,
-                            child: _avatarUrl == null
-                                ? const Icon(Icons.person, size: 54, color: Colors.blue)
-                                : null,
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
-                          child: InkWell(
-                            onTap: _pickAvatar,
-                            child: Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: const BoxDecoration(
-                                color: Colors.blue,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.camera_alt, color: Colors.white, size: 16),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    _buildAvatar(),
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: _pickAvatar,
