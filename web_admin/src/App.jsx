@@ -22,6 +22,7 @@ import DashboardPage from './pages/DashboardPage';
 import BroadcastNotificationPage from './pages/BroadcastNotificationPage';
 import AuditLogPage from './pages/AuditLogPage';
 import ReportsPage from './pages/social/ReportsPage';
+import CategoriesPage from './pages/social/CategoriesPage';
 
 import './style.css';
 
@@ -107,6 +108,7 @@ function Layout({ children, user }) {
     { path: '/documents/management', icon: '📁', label: 'Kho tài liệu', roles: ['admin'] },
     { path: '/documents/moderation', icon: '🚩', label: 'Kiểm duyệt & Báo cáo' },
     { path: '/reports', icon: '⚠️', label: 'Xử lý báo cáo vi phạm' },
+    { path: '/categories', icon: '🗂️', label: 'Quản lý danh mục', roles: ['admin'] },
     { path: '/audit-logs', icon: '🛡️', label: 'Nhật ký kiểm toán (Audit Log)' },
     { path: '/notifications/broadcast', icon: '📢', label: 'Gửi thông báo hệ thống' },
   ];
@@ -264,6 +266,7 @@ export default function App() {
         <Route path="/documents/management" element={<ProtectedPage allowedRoles={['admin']}><DocumentManagementPage /></ProtectedPage>} />
         <Route path="/notifications/broadcast" element={<ProtectedPage><BroadcastNotificationPage /></ProtectedPage>} />
         <Route path="/reports" element={<ProtectedPage><ReportsPage /></ProtectedPage>} />
+        <Route path="/categories" element={<ProtectedPage allowedRoles={['admin']}><CategoriesPage /></ProtectedPage>} /> 
         <Route path="/audit-logs" element={<ProtectedPage><AuditLogPage /></ProtectedPage>} />
 
         {/* Fallback Routes */}
