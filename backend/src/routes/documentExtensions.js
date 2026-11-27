@@ -14,6 +14,10 @@ const {
   verifyDownloadSignedToken,
   EXPIRES_IN_SECONDS
 } = require('../utils/signedUrl');
+const {
+  shouldIncrementView,
+  extractViewerKey
+} = require('../utils/viewTracker');
 
 const router = express.Router();
 
@@ -158,27 +162,31 @@ router.get('/:id/download-file', async (req, res, next) => {
       return res.status(404).json({ message: 'File tài liệu không tìm thấy trên máy chủ' });
     }
 
-    // Tăng lượt tải server-side và ghi lịch sử tải
-    const maNguoiDung = verifyResult.maNguoiDung;
-    try {
-      await pool.request()
-        .input('ma_tai_lieu', sql.Int, maTaiLieu)
-        .input('ma_nguoi_dung', sql.Int, maNguoiDung)
-        .query(`
-          UPDATE TAI_LIEU
-          SET luot_tai = luot_tai + 1,
-              ngay_cap_nhat = SYSUTCDATETIME()
-          WHERE ma_tai_lieu = @ma_tai_lieu;
+    // Tăng lượt tải server-side và ghi lịch sử tải nếu token yêu cầu tự đếm (autoCount = true)
+    // Khi tải từ app Flutter (/download -> /download-complete), autoCount = false để tránh đếm trùng.
+    if (verifyResult.autoCount !== false) {
+      const maNguoiDung = verifyResult.maNguoiDung;
+      try {
+        await pool.request()
+          .input('ma_tai_lieu', sql.Int, maTaiLieu)
+          .input('ma_nguoi_dung', sql.Int, maNguoiDung)
+          .query(`
+            UPDATE TAI_LIEU
+            SET luot_tai = luot_tai + 1,
+                ngay_cap_nhat = SYSUTCDATETIME()
+            WHERE ma_tai_lieu = @ma_tai_lieu;
 
-          INSERT INTO LICH_SU_TAI (ma_nguoi_dung, ma_tai_lieu, ngay_tai)
-          VALUES (@ma_nguoi_dung, @ma_tai_lieu, SYSUTCDATETIME());
-        `);
-    } catch (dbErr) {
-      console.warn('[DOWNLOAD COUNTER] Không thể cập nhật luot_tai:', dbErr.message);
+            INSERT INTO LICH_SU_TAI (ma_nguoi_dung, ma_tai_lieu, ngay_tai)
+            VALUES (@ma_nguoi_dung, @ma_tai_lieu, SYSUTCDATETIME());
+          `);
+      } catch (dbErr) {
+        console.warn('[DOWNLOAD COUNTER] Không thể cập nhật luot_tai:', dbErr.message);
+      }
     }
 
     // Tải file về
-    const downloadFilename = `${document.tieu_de}${path.extname(localPath)}`;
+    const safeTitle = String(document.tieu_de || 'tai_lieu').replace(/[\\/:*?"<>|]/g, '_');
+    const downloadFilename = `${safeTitle}${path.extname(localPath)}`;
     res.download(localPath, downloadFilename);
   } catch (err) {
     next(err);
@@ -187,28 +195,55 @@ router.get('/:id/download-file', async (req, res, next) => {
 
 /**
  * 3. POST /api/documents/:id/view-increment
- * Xử lý đếm lượt xem server-side
+ * Xử lý đếm lượt xem server-side có chống spam 5 phút (UC11.4 / UC-D25)
  */
 router.post('/:id/view-increment', async (req, res, next) => {
   try {
     const maTaiLieu = Number(req.params.id);
-    if (!maTaiLieu) {
+    if (!Number.isInteger(maTaiLieu) || maTaiLieu <= 0) {
       return res.status(400).json({ message: 'ma_tai_lieu không hợp lệ' });
     }
 
+    // Thử giải mã Bearer token (nếu có) để chống spam theo đúng từng user
+    const authHeader = req.headers.authorization || '';
+    if (authHeader.startsWith('Bearer ')) {
+      try {
+        const token = authHeader.substring('Bearer '.length).trim();
+        if (token) {
+          req.firebaseToken = await firebaseAuth.verifyIdToken(token);
+        }
+      } catch (_) {
+        // Bỏ qua token lỗi, fallback chống spam theo IP
+      }
+    }
+
+    const viewerKey = extractViewerKey(req);
     const pool = await poolPromise;
+
+    if (!shouldIncrementView(viewerKey, maTaiLieu)) {
+      const current = await pool.request()
+        .input('id', sql.Int, maTaiLieu)
+        .query('SELECT luot_xem FROM TAI_LIEU WHERE ma_tai_lieu = @id AND da_xoa = 0');
+      return res.json({
+        message: 'Lượt xem đã được ghi nhận trong 5 phút gần đây',
+        incremented: false,
+        views: current.recordset[0]?.luot_xem || 0
+      });
+    }
+
     const result = await pool.request()
       .input('id', sql.Int, maTaiLieu)
       .query(`
         UPDATE TAI_LIEU
         SET luot_xem = luot_xem + 1
         OUTPUT INSERTED.luot_xem
-        WHERE ma_tai_lieu = @id AND da_xoa = 0;
+        WHERE ma_tai_lieu = @id AND trang_thai = 'approved' AND da_xoa = 0;
       `);
 
     const newViewCount = result.recordset[0]?.luot_xem || 0;
     res.json({
       message: 'Đã tăng lượt xem',
+      incremented: true,
       views: newViewCount
     });
   } catch (err) {

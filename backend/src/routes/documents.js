@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 
 const { sql, poolPromise } = require('../config/db');
+const { auth: firebaseAuth } = require('../config/firebaseAdmin');
 
 const {
   requireFirebaseAuth,
@@ -14,6 +15,8 @@ const {
   requireAdmin,
   requireModeratorOrAdmin
 } = require('../middlewares/auth');
+const { generateDownloadSignedToken } = require('../utils/signedUrl');
+const { shouldIncrementView, extractViewerKey } = require('../utils/viewTracker');
 
 const router = express.Router();
 
@@ -643,6 +646,35 @@ router.post(
       const document =
         insertResult.recordset[0];
 
+      // Gửi thông báo cho Admin & Moderator có tài liệu mới chờ kiểm duyệt
+      try {
+        const modsResult = await pool.request().query(`
+          SELECT ma_nguoi_dung
+          FROM NGUOI_DUNG
+          WHERE vai_tro IN ('admin', 'moderator')
+            AND trang_thai_tai_khoan = 'active'
+        `);
+        const uploaderName =
+          String(dang_an_danh) === 'true' || String(dang_an_danh) === '1'
+            ? 'Người dùng ẩn danh'
+            : (req.currentUser.ho_ten || req.currentUser.email || 'Sinh viên');
+
+        for (const mod of modsResult.recordset || []) {
+          if (mod.ma_nguoi_dung !== req.currentUser.ma_nguoi_dung) {
+            await createDocumentNotification({
+              pool,
+              userId: mod.ma_nguoi_dung,
+              type: 'new_document_pending',
+              title: 'Tài liệu mới chờ kiểm duyệt',
+              content: `${uploaderName} vừa đăng tải "${document.tieu_de}" và đang chờ kiểm duyệt.`,
+              documentId: document.ma_tai_lieu
+            });
+          }
+        }
+      } catch (notifErr) {
+        console.warn('[UPLOAD] Không gửi được thông báo cho kiểm duyệt viên:', notifErr.message);
+      }
+
       /*
       |--------------------------------------------------------------------------
       | TẠO URL DOWNLOAD THEO HOST REQUEST
@@ -1156,15 +1188,34 @@ router.get(
       const baseUrl =
         `${req.protocol}://${req.get('host')}`;
 
+      // Tạo Signed URL có thời hạn 5 phút (UC11.1 / UC-D23)
+      // autoCount = false vì app Flutter gọi POST /download-complete sau khi tải & lưu thành công (Sequence Download)
+      const { token, expiresAt, expiresInSeconds } = generateDownloadSignedToken(
+        maTaiLieu,
+        req.currentUser.ma_nguoi_dung,
+        { autoCount: false }
+      );
+
       const downloadUrl =
-        `${baseUrl}${document.link_file}`;
+        `${baseUrl}/api/documents/${maTaiLieu}/download-file?token=${encodeURIComponent(token)}`;
 
       return res.json({
         message:
-          'Tạo link tải thành công',
+          'Tạo link tải bảo mật (hết hạn sau 5 phút) thành công',
 
         download_url:
-          downloadUrl
+          downloadUrl,
+
+        signed_download_url:
+          downloadUrl,
+
+        token,
+
+        expires_at:
+          expiresAt,
+
+        expires_in_seconds:
+          expiresInSeconds
       });
 
     } catch (err) {
@@ -1431,28 +1482,45 @@ router.get(
         });
       }
 
-      await pool.request()
-        .input(
-          'id',
-          sql.Int,
-          maTaiLieu
-        )
-        .query(`
-          UPDATE TAI_LIEU
-          SET
-            luot_xem =
-              luot_xem + 1,
-            ngay_cap_nhat =
-              SYSUTCDATETIME()
-          WHERE
-            ma_tai_lieu = @id
-            AND da_xoa = 0
-        `);
+      // Chống spam lượt xem trong vòng 5 phút cho cùng một người dùng / IP (UC11.4 / UC-D25)
+      const authHeader = req.headers.authorization || '';
+      if (authHeader.startsWith('Bearer ')) {
+        try {
+          const idToken = authHeader.substring('Bearer '.length).trim();
+          if (idToken) {
+            req.firebaseToken = await firebaseAuth.verifyIdToken(idToken);
+          }
+        } catch (_) {
+          // Khách hoặc token hết hạn -> fallback theo IP
+        }
+      }
 
-      document.luot_xem =
-        Number(
-          document.luot_xem || 0
-        ) + 1;
+      const viewerKey = extractViewerKey(req);
+      if (document.trang_thai === 'approved' && shouldIncrementView(viewerKey, maTaiLieu)) {
+        await pool.request()
+          .input(
+            'id',
+            sql.Int,
+            maTaiLieu
+          )
+          .query(`
+            UPDATE TAI_LIEU
+            SET
+              luot_xem =
+                luot_xem + 1,
+              ngay_cap_nhat =
+                SYSUTCDATETIME()
+            WHERE
+              ma_tai_lieu = @id
+              AND trang_thai = 'approved'
+              AND da_xoa = 0
+          `);
+
+        document.luot_xem =
+          Number(
+            document.luot_xem || 0
+          ) + 1;
+      }
 
       return res.json({
         document
@@ -1631,7 +1699,7 @@ router.post(
           .input(
             'hanh_dong',
             sql.VarChar(100),
-            'approve_document'
+            'APPROVE_DOCUMENT'
           )
           .input(
             'loai_thuc_the',
@@ -1935,7 +2003,7 @@ router.post(
           .input(
             'hanh_dong',
             sql.VarChar(100),
-            'reject_document'
+            'REJECT_DOCUMENT'
           )
           .input(
             'loai_thuc_the',
@@ -2145,7 +2213,7 @@ router.patch(
           .input(
             'hanh_dong',
             sql.VarChar(100),
-            'hide_document'
+            'HIDE_DOCUMENT'
           )
           .input(
             'loai_thuc_the',
@@ -2160,7 +2228,7 @@ router.patch(
           .input(
             'chi_tiet',
             sql.NVarChar(sql.MAX),
-            'Ẩn tài liệu'
+            `Ẩn tài liệu "${result.recordset[0].tieu_de}"`
           )
           .query(`
             INSERT INTO NHAT_KY_KIEM_TOAN (
@@ -2180,6 +2248,33 @@ router.patch(
               SYSUTCDATETIME()
             )
           `);
+
+        // Thông báo cho tác giả rằng tài liệu đã bị Admin ẩn (UC-D10)
+        const hiddenDoc = result.recordset[0];
+        if (hiddenDoc?.ma_nguoi_dang) {
+          const notifyReq = new sql.Request(transaction);
+          await notifyReq
+            .input('ma_nguoi_dung', sql.Int, hiddenDoc.ma_nguoi_dang)
+            .input('loai_thong_bao', sql.VarChar(50), 'reported_hidden')
+            .input('tieu_de', sql.NVarChar(255), 'Tài liệu của bạn đã bị tạm ẩn')
+            .input(
+              'noi_dung',
+              sql.NVarChar(sql.MAX),
+              `Tài liệu "${hiddenDoc.tieu_de}" đã bị quản trị viên tạm ẩn để rà soát nội dung.`
+            )
+            .input('loai_tham_chieu', sql.VarChar(50), 'bao_cao')
+            .input('ma_tham_chieu', sql.Int, maTaiLieu)
+            .query(`
+              INSERT INTO THONG_BAO (
+                ma_nguoi_dung, loai_thong_bao, tieu_de, noi_dung,
+                loai_tham_chieu, ma_tham_chieu, da_doc, ngay_tao
+              )
+              VALUES (
+                @ma_nguoi_dung, @loai_thong_bao, @tieu_de, @noi_dung,
+                @loai_tham_chieu, @ma_tham_chieu, 0, SYSUTCDATETIME()
+              )
+            `);
+        }
 
         await transaction.commit();
 
@@ -2301,7 +2396,7 @@ router.delete(
           .input(
             'hanh_dong',
             sql.VarChar(100),
-            'delete_document'
+            'DELETE_DOCUMENT'
           )
           .input(
             'loai_thuc_the',
@@ -2459,7 +2554,7 @@ router.patch(
           .input(
             'hanh_dong',
             sql.VarChar(100),
-            'restore_document'
+            'RESTORE_DOCUMENT'
           )
           .input(
             'loai_thuc_the',
