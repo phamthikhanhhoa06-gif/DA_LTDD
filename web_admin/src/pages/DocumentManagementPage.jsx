@@ -352,6 +352,7 @@ export default function DocumentManagementPage() {
                                     <th>Môn học</th>
                                     <th>Định dạng</th>
                                     <th>Dung lượng</th>
+                                    <th>Xem / Tải</th>
                                     <th>Trạng thái</th>
                                     <th>Ngày tạo</th>
                                     <th>Thao tác</th>
@@ -422,6 +423,15 @@ export default function DocumentManagementPage() {
                                                 {formatSize(
                                                     document.dung_luong
                                                 )}
+                                            </td>
+
+                                            <td>
+                                                <div>
+                                                    <strong>{Number(document.luot_tai || 0).toLocaleString('vi-VN')}</strong> tải
+                                                </div>
+                                                <small className="table-subtext">
+                                                    {Number(document.luot_xem || 0).toLocaleString('vi-VN')} xem
+                                                </small>
                                             </td>
 
                                             <td>
