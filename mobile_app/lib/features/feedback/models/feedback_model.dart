@@ -25,10 +25,19 @@ class FeedbackModel {
     this.ngayCapNhat,
   });
 
+  static int _toInt(dynamic value, [int fallback = 0]) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value != null) {
+      return int.tryParse(value.toString()) ?? fallback;
+    }
+    return fallback;
+  }
+
   factory FeedbackModel.fromJson(Map<String, dynamic> json) {
     return FeedbackModel(
-      maGopY: json['ma_gop_y'] as int? ?? 0,
-      maNguoiDung: json['ma_nguoi_dung'] as int? ?? 0,
+      maGopY: _toInt(json['ma_gop_y']),
+      maNguoiDung: _toInt(json['ma_nguoi_dung']),
       loaiVanDe: json['loai_van_de']?.toString() ?? 'other',
       tieuDe: json['tieu_de']?.toString(),
       moTa: json['mo_ta']?.toString() ?? '',
