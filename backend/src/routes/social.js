@@ -633,7 +633,7 @@ router.post('/documents/:id/ratings', ...studentWrite, async (req, res, next) =>
           ngay_cap_nhat = SYSUTCDATETIME()
         FROM TAI_LIEU tl
         OUTER APPLY (
-          SELECT ROUND(AVG(CAST(so_sao AS FLOAT)), 2) AS tb, COUNT(*) AS sl
+          SELECT ROUND(AVG(CAST(so_sao AS FLOAT)), 1) AS tb, COUNT(*) AS sl
           FROM DANH_GIA WHERE ma_tai_lieu = tl.ma_tai_lieu
         ) x
         WHERE tl.ma_tai_lieu = @id;
@@ -642,6 +642,23 @@ router.post('/documents/:id/ratings', ...studentWrite, async (req, res, next) =>
       `);
 
     await transaction.commit();
+
+    // Thông báo cho chủ tài liệu khi nhận được đánh giá mới
+    if (doc.ma_nguoi_dang && doc.ma_nguoi_dang !== me.ma_nguoi_dung) {
+      try {
+        const who = me.ho_ten || 'Một sinh viên';
+        await createNotification(pool, {
+          userId: doc.ma_nguoi_dang,
+          type: 'new_rating',
+          title: 'Đánh giá mới trên tài liệu của bạn',
+          content: `${who} đã đánh giá ${soSao} sao cho "${doc.tieu_de}"${nhanXet ? `: ${nhanXet.slice(0, 80)}` : '.'}`,
+          refType: 'tai_lieu',
+          refId: maTaiLieu
+        });
+      } catch (notifyErr) {
+        console.warn('[SOCIAL] Không gửi được thông báo đánh giá:', notifyErr.message);
+      }
+    }
 
     res.status(201).json({
       message: 'Cảm ơn bạn đã đánh giá',
@@ -803,8 +820,28 @@ router.post('/reports', ...studentWrite, async (req, res, next) => {
             type: 'reported_hidden',
             title: 'Tài liệu của bạn tạm thời bị ẩn',
             content: `"${doc.tieu_de}" đã nhận ${soBaoCao} báo cáo vi phạm và được tạm ẩn chờ Moderator xem xét.`,
+            refType: 'bao_cao',
             refId: maTaiLieu
           });
+
+          // Thông báo cho Ban kiểm duyệt (Admin & Moderator) xử lý gấp (UC9.4)
+          const mods = await pool.request().query(`
+            SELECT ma_nguoi_dung
+            FROM NGUOI_DUNG
+            WHERE vai_tro IN ('admin', 'moderator') AND trang_thai_tai_khoan = 'active'
+          `);
+          for (const mod of mods.recordset || []) {
+            if (mod.ma_nguoi_dung !== doc.ma_nguoi_dang) {
+              await createNotification(pool, {
+                userId: mod.ma_nguoi_dung,
+                type: 'reported_hidden',
+                title: 'Cần xử lý gấp: Tài liệu tự động bị ẩn',
+                content: `Tài liệu "${doc.tieu_de}" (#${maTaiLieu}) vừa nhận đủ ${soBaoCao} báo cáo và đã tự động bị ẩn. Vui lòng kiểm tra xử lý.`,
+                refType: 'bao_cao',
+                refId: maTaiLieu
+              });
+            }
+          }
         } catch (logErr) {
           console.warn('[SOCIAL] Không ghi được log/thông báo tự ẩn:', logErr.message);
         }
@@ -960,6 +997,19 @@ router.post('/admin/reports/:id/resolve', ...moderatorOnly, async (req, res, nex
       }
     }
 
+    // Lấy danh sách người báo cáo trước khi đóng để gửi thông báo phản hồi (UC9.4)
+    const reportersRes = await tx()
+      .input('ma_tai_lieu', sql.Int, report.ma_tai_lieu)
+      .input('ma_binh_luan', sql.Int, report.ma_binh_luan)
+      .query(`
+        SELECT DISTINCT ma_nguoi_bao_cao
+        FROM BAO_CAO_VI_PHAM
+        WHERE trang_thai = 'pending'
+          AND ((@ma_tai_lieu IS NOT NULL AND ma_tai_lieu = @ma_tai_lieu)
+            OR (@ma_binh_luan IS NOT NULL AND ma_binh_luan = @ma_binh_luan))
+      `);
+    const reporterIds = (reportersRes.recordset || []).map((r) => r.ma_nguoi_bao_cao);
+
     // Đóng toàn bộ báo cáo pending của cùng đối tượng
     const ketQua = ghiChu ? `${RESOLVE_TEXT[hanhDong]} — ${ghiChu}` : RESOLVE_TEXT[hanhDong];
     const closed = await tx()
@@ -984,15 +1034,34 @@ router.post('/admin/reports/:id/resolve', ...moderatorOnly, async (req, res, nex
       detail: `Xử lý báo cáo #${maBaoCao}: ${ketQua} (đóng ${closed.rowsAffected[0]} báo cáo)`
     });
 
+    // Thông báo nhắc nhở/cảnh cáo đến người có nội dung bị ẩn hoặc xóa (UC9.4)
     if (ownerId && hanhDong !== 'keep' && maTaiLieuThongBao) {
       const target = report.loai_doi_tuong === 'tai_lieu' ? `Tài liệu "${tieuDe}"` : `Bình luận của bạn trong "${tieuDe}"`;
       await createNotification(txExecutor, {
         userId: ownerId,
-        type: 'system',
+        type: 'reported_hidden',
         title: 'Nội dung của bạn đã bị xử lý vi phạm',
-        content: `${target} đã bị ${hanhDong === 'hide' ? 'ẩn' : 'xóa'} sau khi Moderator xem xét báo cáo vi phạm.`,
+        content: `${target} đã bị ${hanhDong === 'hide' ? 'ẩn' : 'xóa'} sau khi Moderator xem xét báo cáo vi phạm.${ghiChu ? ` Ghi chú: ${ghiChu}` : ''}`,
+        refType: 'bao_cao',
         refId: maTaiLieuThongBao
       });
+    }
+
+    // Thông báo phản hồi kết quả xử lý báo cáo cho người báo cáo (UC9.4)
+    const targetLabel = report.loai_doi_tuong === 'tai_lieu'
+      ? `tài liệu "${tieuDe}"`
+      : `bình luận trong tài liệu "${tieuDe}"`;
+    for (const reporterId of reporterIds) {
+      if (reporterId && reporterId !== ownerId) {
+        await createNotification(txExecutor, {
+          userId: reporterId,
+          type: 'report_resolved',
+          title: 'Báo cáo vi phạm của bạn đã được xử lý',
+          content: `Báo cáo về ${targetLabel} đã được kiểm duyệt viên xử lý. Kết quả: ${ketQua}.`,
+          refType: 'bao_cao',
+          refId: maBaoCao
+        });
+      }
     }
 
     await transaction.commit();

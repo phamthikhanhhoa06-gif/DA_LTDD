@@ -1,12 +1,19 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/app_config.dart';
 import '../models/feedback_model.dart';
 import '../services/feedback_service.dart';
 
 class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key});
+  final int initialTabIndex;
+
+  const FeedbackScreen({
+    super.key,
+    this.initialTabIndex = 0,
+  });
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -28,6 +35,7 @@ class _FeedbackScreenState extends State<FeedbackScreen>
   // History states
   List<FeedbackModel> _historyList = [];
   bool _isLoadingHistory = false;
+  String? _historyError;
 
   final List<String> _problemTypes = [
     'Báo lỗi ứng dụng (Bug)',
@@ -40,7 +48,11 @@ class _FeedbackScreenState extends State<FeedbackScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 1),
+    );
     _loadHistory();
   }
 
@@ -52,8 +64,19 @@ class _FeedbackScreenState extends State<FeedbackScreen>
     super.dispose();
   }
 
+  String _resolveImageUrl(String rawPath) {
+    if (rawPath.startsWith('http://') || rawPath.startsWith('https://')) {
+      return rawPath;
+    }
+    final origin = AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    return rawPath.startsWith('/') ? '$origin$rawPath' : '$origin/$rawPath';
+  }
+
   Future<void> _loadHistory() async {
-    setState(() => _isLoadingHistory = true);
+    setState(() {
+      _isLoadingHistory = true;
+      _historyError = null;
+    });
     try {
       final list = await _service.getMyFeedback();
       if (mounted) {
@@ -62,8 +85,13 @@ class _FeedbackScreenState extends State<FeedbackScreen>
           _isLoadingHistory = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingHistory = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _historyError = e.toString().replaceFirst('Exception: ', '');
+          _isLoadingHistory = false;
+        });
+      }
     }
   }
 
@@ -139,7 +167,8 @@ class _FeedbackScreenState extends State<FeedbackScreen>
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(res['message'] ?? 'Gửi phản hồi thành công!'),
+          content:
+              Text(res['message']?.toString() ?? 'Gửi phản hồi thành công!'),
           backgroundColor: Colors.green,
         ),
       );
@@ -158,7 +187,10 @@ class _FeedbackScreenState extends State<FeedbackScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -210,10 +242,7 @@ class _FeedbackScreenState extends State<FeedbackScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          // Tab 1: Form gửi góp ý
           _buildSendFeedbackTab(),
-
-          // Tab 2: Lịch sử phản hồi
           _buildHistoryTab(),
         ],
       ),
@@ -228,20 +257,28 @@ class _FeedbackScreenState extends State<FeedbackScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Card giới thiệu
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.4),
+                color: Theme.of(context)
+                    .colorScheme
+                    .primaryContainer
+                    .withValues(alpha: 0.4),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: Theme.of(context).colorScheme.primary.withOpacity(0.2),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.2),
                 ),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.volunteer_activism,
-                      color: Theme.of(context).colorScheme.primary, size: 30),
+                  Icon(
+                    Icons.volunteer_activism,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 30,
+                  ),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
@@ -253,15 +290,13 @@ class _FeedbackScreenState extends State<FeedbackScreen>
               ),
             ),
             const SizedBox(height: 20),
-
-            // Loại vấn đề
             const Text(
               'Loại vấn đề *',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
-              value: _selectedProblemType,
+              initialValue: _selectedProblemType,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.category),
@@ -274,8 +309,6 @@ class _FeedbackScreenState extends State<FeedbackScreen>
               },
             ),
             const SizedBox(height: 16),
-
-            // Tiêu đề ngắn gọn
             const Text(
               'Tiêu đề góp ý (Tùy chọn)',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -290,8 +323,6 @@ class _FeedbackScreenState extends State<FeedbackScreen>
               ),
             ),
             const SizedBox(height: 16),
-
-            // Mô tả chi tiết
             const Text(
               'Mô tả chi tiết *',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -301,7 +332,8 @@ class _FeedbackScreenState extends State<FeedbackScreen>
               controller: _descController,
               maxLines: 4,
               decoration: const InputDecoration(
-                hintText: 'Hãy mô tả cụ thể sự cố hoặc đề xuất tính năng bạn mong muốn...',
+                hintText:
+                    'Hãy mô tả cụ thể sự cố hoặc đề xuất tính năng bạn mong muốn...',
                 border: OutlineInputBorder(),
                 alignLabelWithHint: true,
               ),
@@ -316,10 +348,8 @@ class _FeedbackScreenState extends State<FeedbackScreen>
               },
             ),
             const SizedBox(height: 16),
-
-            // Đính kèm ảnh minh họa
             const Text(
-              'Đính kèm ảnh minh họa',
+              'Đính kèm ảnh minh họa (Tối đa 5MB)',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const SizedBox(height: 8),
@@ -354,7 +384,8 @@ class _FeedbackScreenState extends State<FeedbackScreen>
                       backgroundColor: Colors.black54,
                       radius: 18,
                       child: IconButton(
-                        icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                        icon: const Icon(Icons.close,
+                            color: Colors.white, size: 18),
                         onPressed: () => setState(() => _selectedImage = null),
                       ),
                     ),
@@ -362,8 +393,6 @@ class _FeedbackScreenState extends State<FeedbackScreen>
                 ],
               ),
             const SizedBox(height: 24),
-
-            // Nút Gửi
             SizedBox(
               width: double.infinity,
               height: 48,
@@ -381,7 +410,8 @@ class _FeedbackScreenState extends State<FeedbackScreen>
                     : const Icon(Icons.send),
                 label: Text(
                   _isSubmitting ? 'Đang gửi góp ý...' : 'Gửi phản hồi',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -396,15 +426,41 @@ class _FeedbackScreenState extends State<FeedbackScreen>
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_historyList.isEmpty) {
+    if (_historyError != null) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline,
+                  size: 52, color: Colors.redAccent),
+              const SizedBox(height: 12),
+              Text(_historyError!, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _loadHistory,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_historyList.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _loadHistory,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           children: [
+            SizedBox(height: MediaQuery.of(context).size.height * 0.2),
             Icon(Icons.inbox, size: 64, color: Colors.grey[400]),
             const SizedBox(height: 16),
             Text(
               'Bạn chưa gửi góp ý nào',
+              textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey[600]),
             ),
           ],
@@ -417,15 +473,17 @@ class _FeedbackScreenState extends State<FeedbackScreen>
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _historyList.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           final item = _historyList[index];
           final statusColor = _getStatusColor(item.trangThai);
           final statusText = _getStatusText(item.trangThai);
+          final localDate = item.ngayTao.toLocal();
 
           return Card(
             elevation: 1,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -434,25 +492,31 @@ class _FeedbackScreenState extends State<FeedbackScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.grey[100],
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          item.loaiVanDe,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.grey[100],
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            item.loaiVanDe,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.black87,
+                            ),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: statusColor.withOpacity(0.12),
+                          color: statusColor.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -470,29 +534,50 @@ class _FeedbackScreenState extends State<FeedbackScreen>
                     const SizedBox(height: 8),
                     Text(
                       item.tieuDe!,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 15),
                     ),
                   ],
                   const SizedBox(height: 6),
                   Text(
                     item.moTa,
-                    style: TextStyle(color: Colors.grey[800], fontSize: 14, height: 1.3),
+                    style: TextStyle(
+                        color: Colors.grey[800], fontSize: 14, height: 1.3),
                   ),
 
-                  // Phản hồi từ Admin nếu có
-                  if (item.phanHoiAdmin != null && item.phanHoiAdmin!.isNotEmpty) ...[
+                  // Hiển thị ảnh minh họa đã đính kèm nếu có
+                  if (item.linkHinhAnh != null &&
+                      item.linkHinhAnh!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.network(
+                        _resolveImageUrl(item.linkHinhAnh!),
+                        height: 140,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+
+                  if (item.phanHoiAdmin != null &&
+                      item.phanHoiAdmin!.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.blue.withOpacity(0.08),
+                        color: Colors.blue.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.blue.withOpacity(0.2)),
+                        border: Border.all(
+                            color: Colors.blue.withValues(alpha: 0.2)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.support_agent, color: Colors.blue, size: 20),
+                          const Icon(Icons.support_agent,
+                              color: Colors.blue, size: 20),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -509,7 +594,8 @@ class _FeedbackScreenState extends State<FeedbackScreen>
                                 const SizedBox(height: 2),
                                 Text(
                                   item.phanHoiAdmin!,
-                                  style: const TextStyle(fontSize: 13, height: 1.3),
+                                  style: const TextStyle(
+                                      fontSize: 13, height: 1.3),
                                 ),
                               ],
                             ),
@@ -521,7 +607,8 @@ class _FeedbackScreenState extends State<FeedbackScreen>
 
                   const SizedBox(height: 8),
                   Text(
-                    '${item.ngayTao.day}/${item.ngayTao.month}/${item.ngayTao.year} ${item.ngayTao.hour.toString().padLeft(2, '0')}:${item.ngayTao.minute.toString().padLeft(2, '0')}',
+                    '${localDate.day.toString().padLeft(2, '0')}/${localDate.month.toString().padLeft(2, '0')}/${localDate.year} '
+                    '${localDate.hour.toString().padLeft(2, '0')}:${localDate.minute.toString().padLeft(2, '0')}',
                     style: TextStyle(color: Colors.grey[500], fontSize: 11),
                   ),
                 ],

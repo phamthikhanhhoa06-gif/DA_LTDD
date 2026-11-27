@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../document/screens/document_detail_screen.dart';
+import '../../feedback/screens/feedback_screen.dart';
+import '../models/notification_model.dart';
 import '../services/notification_service.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -12,370 +14,621 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   final NotificationService _service = NotificationService();
-  String _selectedFilter = 'all'; // all, moderation, interaction
+  final ScrollController _scrollController = ScrollController();
 
-  // Danh sách các thông báo mô phỏng chuẩn xác 100% theo Wireframe Quy trình 9
-  final List<Map<String, dynamic>> _wireframeItems = [
-    {
-      'id': 1,
-      'type': 'moderation',
-      'tag': 'KIỂM DUYỆT • KHOA CNTT',
-      'time': '5 phút trước',
-      'title': 'Tài liệu của bạn đã được phê duyệt!',
-      'content':
-          'Giáo trình "Kiến trúc máy tính" đã công khai lên cộng đồng sinh viên Bách Khoa và gắn mã chuẩn tín chỉ.',
-      'loai_tham_chieu': 'tai_lieu',
-      'ma_tham_chieu': 1,
-      'action_label': 'Mở giáo trình',
-      'is_unread': true,
-      'icon_type': 'approved',
-    },
-    {
-      'id': 2,
-      'type': 'interaction',
-      'tag': 'TƯƠNG TÁC HỌC TẬP',
-      'time': '32 phút trước',
-      'title':
-          'Trần Minh Khôi đã phản hồi bình luận của bạn trong tài liệu đề cương Giải tích 2.',
-      'quote':
-          '“Cậu cho mình hỏi trang 14 phần chuỗi Fourier này giảng viên có yêu cầu chứng minh bổ đề không nhỉ?...”',
-      'loai_tham_chieu': 'binh_luan',
-      'ma_tham_chieu': 1,
-      'action_label': 'Đến bình luận',
-      'is_unread': true,
-      'icon_type': 'avatar',
-      'avatar_text': 'MK',
-    },
-    {
-      'id': 3,
-      'type': 'moderation',
-      'tag': 'CẢNH BÁO RÀ SOÁT',
-      'time': '2 giờ trước',
-      'title': 'Tài liệu tạm thời bị ẩn rà soát',
-      'content':
-          'Tài liệu của bạn tạm thời bị ẩn do có phản ánh bản quyền từ bộ môn Vật lý đại cương cần được hội đồng kiểm tra lại.',
-      'loai_tham_chieu': 'bao_cao',
-      'ma_tham_chieu': 2,
-      'action_label': 'Xem chi tiết báo cáo',
-      'is_unread': true,
-      'icon_type': 'warning',
-    },
-    {
-      'id': 4,
-      'type': 'system',
-      'tag': 'HỆ THỐNG TRUNG TÂM',
-      'time': 'Hôm qua',
-      'title': 'Nâng cấp máy chủ phục vụ ôn thi cuối kỳ',
-      'content':
-          'Ban Quản trị EduShare tiến hành mở rộng cụm Cloud Storage và máy chủ CDN phục vụ tuần lễ ôn thi cuối kỳ toàn trường ĐH Bách Khoa. Hệ thống vẫn duy trì đọc tài bình thường.',
-      'loai_tham_chieu': 'he_thong',
-      'ma_tham_chieu': null,
-      'action_label': 'Đã xem',
-      'is_unread': false,
-      'icon_type': 'system',
-    },
-  ];
+  static const int _pageSize = 20;
 
-  void _handleDeepLink(Map<String, dynamic> item) {
-    setState(() {
-      item['is_unread'] = false;
-    });
+  String _selectedFilter = 'all'; // all, moderation, interaction, system
+  List<NotificationModel> _items = [];
+  int _page = 1;
+  int _total = 0;
+  int _unreadCount = 0;
+  bool _hasMore = false;
 
-    final loaiThamChieu = item['loai_tham_chieu'];
-    final maThamChieu = item['ma_tham_chieu'];
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _isMarkingAll = false;
+  String? _errorMessage;
 
-    if (loaiThamChieu == 'tai_lieu' || loaiThamChieu == 'binh_luan') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DocumentDetailScreen(
-            documentId: maThamChieu is int ? maThamChieu : 1,
-          ),
-        ),
-      );
-    } else {
-      // Hiển thị hộp thoại chi tiết cho loại 'bao_cao' hoặc 'he_thong'
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(item['title']),
-          content: Text(item['content'] ?? ''),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Đóng'),
-            ),
-          ],
-        ),
-      );
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _loadNotifications(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  /// UC9.1 A2: Tự động tải thêm trang cũ khi cuộn gần cuối danh sách
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+            _scrollController.position.maxScrollExtent - 200 &&
+        !_isLoading &&
+        !_isLoadingMore &&
+        _hasMore) {
+      _loadNotifications(reset: false);
     }
   }
 
-  void _markAllAsRead() {
-    setState(() {
-      for (var item in _wireframeItems) {
-        item['is_unread'] = false;
+  Future<void> _loadNotifications({required bool reset}) async {
+    if (reset) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+        _page = 1;
+      });
+    } else {
+      if (_isLoadingMore || !_hasMore) return;
+      setState(() {
+        _isLoadingMore = true;
+      });
+    }
+
+    try {
+      final nextPage = reset ? 1 : _page + 1;
+      final result = await _service.fetchNotificationsPage(
+        page: nextPage,
+        limit: _pageSize,
+        category: _selectedFilter == 'all' ? null : _selectedFilter,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        if (reset) {
+          _items = result.items;
+        } else {
+          final existingIds = _items.map((e) => e.maThongBao).toSet();
+          final newOnes = result.items
+              .where((e) => !existingIds.contains(e.maThongBao))
+              .toList();
+          _items = [..._items, ...newOnes];
+        }
+        _page = result.page;
+        _total = result.total;
+        _unreadCount = result.unreadCount;
+        _hasMore = result.hasMore;
+        _isLoading = false;
+        _isLoadingMore = false;
+        _errorMessage = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _isLoadingMore = false;
+        if (reset) {
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        }
+      });
+      if (!reset) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể tải thêm thông báo: $e')),
+        );
       }
+    }
+  }
+
+  void _onSelectFilter(String filter) {
+    if (_selectedFilter == filter) return;
+    setState(() {
+      _selectedFilter = filter;
     });
-    _service.markAllAsRead();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Đã đánh dấu tất cả thông báo là đã đọc'),
-        behavior: SnackBarBehavior.floating,
+    _loadNotifications(reset: true);
+  }
+
+  Future<void> _markAllAsRead() async {
+    if (_isMarkingAll || _unreadCount == 0) return;
+
+    setState(() => _isMarkingAll = true);
+    try {
+      await _service.markAllAsRead();
+      if (!mounted) return;
+      setState(() {
+        for (final item in _items) {
+          item.daDoc = true;
+        }
+        _unreadCount = 0;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đã đánh dấu tất cả thông báo là đã đọc'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi cập nhật trạng thái: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isMarkingAll = false);
+    }
+  }
+
+  /// UC9.2: Đánh dấu đã đọc & điều hướng sâu (Deep-link) theo loại đối tượng
+  Future<void> _handleNotificationTap(NotificationModel item) async {
+    if (!item.daDoc) {
+      setState(() {
+        item.daDoc = true;
+        if (_unreadCount > 0) _unreadCount--;
+      });
+      try {
+        await _service.markAsRead(item.maThongBao);
+        if (mounted) {
+          setState(() {
+            _unreadCount = _service.unreadCountNotifier.value;
+          });
+        }
+      } catch (_) {
+        // Không chặn trải nghiệm xem chi tiết nếu mạng chập chờn
+      }
+    }
+
+    if (!mounted) return;
+
+    final refType = (item.loaiThamChieu ?? 'none').toLowerCase();
+    final refId = item.maThamChieu;
+
+    // 1. Điều hướng tới Chi tiết tài liệu (tai_lieu / document / binh_luan)
+    if ((refType == 'tai_lieu' ||
+            refType == 'document' ||
+            refType == 'binh_luan') &&
+        refId != null &&
+        refId > 0) {
+      // UC9.2 E1: Kiểm tra tài liệu còn tồn tại và không bị ẩn/xóa
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(child: CircularProgressIndicator()),
+      );
+
+      bool available = false;
+      String? checkError;
+      try {
+        available = await _service.checkDocumentAvailable(refId);
+      } catch (e) {
+        checkError = e.toString();
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop();
+
+      if (checkError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi kết nối khi mở tài liệu: $checkError')),
+        );
+        return;
+      }
+
+      if (!available) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Nội dung liên kết không tồn tại hoặc đã bị xóa'),
+            backgroundColor: Colors.orange,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DocumentDetailScreen(documentId: refId),
+        ),
+      );
+      return;
+    }
+
+    // 2. Điều hướng tới Lịch sử Góp ý / Phản hồi
+    if (refType == 'gop_y' || refType == 'feedback') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const FeedbackScreen(initialTabIndex: 1),
+        ),
+      );
+      return;
+    }
+
+    // 3. Báo cáo vi phạm (bao_cao / report) hoặc Thông báo hệ thống (system / he_thong / none)
+    await _showNotificationDetailDialog(item,
+        isReport: refType == 'bao_cao' || refType == 'report');
+  }
+
+  Future<void> _showNotificationDetailDialog(
+    NotificationModel item, {
+    required bool isReport,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(
+              isReport ? Icons.shield_outlined : Icons.campaign_outlined,
+              color:
+                  isReport ? const Color(0xFFDC2626) : const Color(0xFF0D6EFD),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                item.tieuDe,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _formatRelativeTime(item.ngayTao),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              item.noiDung,
+              style: const TextStyle(
+                  fontSize: 14, height: 1.45, color: Color(0xFF1E293B)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Đóng'),
+          ),
+        ],
       ),
+    );
+  }
+
+  String _formatRelativeTime(DateTime dateTime) {
+    final local = dateTime.toLocal();
+    final diff = DateTime.now().difference(local);
+
+    if (diff.inMinutes < 1) return 'Vừa xong';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} phút trước';
+    if (diff.inHours < 24) return '${diff.inHours} giờ trước';
+    if (diff.inDays == 1) return 'Hôm qua';
+    if (diff.inDays < 7) return '${diff.inDays} ngày trước';
+
+    final dd = local.day.toString().padLeft(2, '0');
+    final mm = local.month.toString().padLeft(2, '0');
+    return '$dd/$mm/${local.year}';
+  }
+
+  _NotificationStyle _styleFor(NotificationModel item) {
+    final type = item.loaiThongBao.toLowerCase();
+    final refType = (item.loaiThamChieu ?? 'none').toLowerCase();
+
+    if (type == 'approved' || type == 'document_approved') {
+      return const _NotificationStyle(
+        tag: 'KIỂM DUYỆT TÀI LIỆU',
+        icon: Icons.check_circle_outline,
+        iconBg: Color(0xFFE0F2FE),
+        iconColor: Color(0xFF0284C7),
+        accentColor: Color(0xFF0284C7),
+        badgeBg: Color(0xFFEFF6FF),
+        actionLabel: 'Mở tài liệu',
+      );
+    }
+    if (type == 'rejected' || type == 'document_rejected') {
+      return const _NotificationStyle(
+        tag: 'TỪ CHỐI DUYỆT',
+        icon: Icons.cancel_outlined,
+        iconBg: Color(0xFFFEE2E2),
+        iconColor: Color(0xFFDC2626),
+        accentColor: Color(0xFFDC2626),
+        badgeBg: Color(0xFFFEF2F2),
+        actionLabel: 'Xem chi tiết',
+      );
+    }
+    if (type == 'reported_hidden') {
+      return const _NotificationStyle(
+        tag: 'CẢNH BÁO RÀ SOÁT',
+        icon: Icons.shield_outlined,
+        iconBg: Color(0xFFFEE2E2),
+        iconColor: Color(0xFFDC2626),
+        accentColor: Color(0xFFDC2626),
+        badgeBg: Color(0xFFFEF2F2),
+        actionLabel: 'Xem chi tiết cảnh báo',
+      );
+    }
+    if (type == 'report_resolved') {
+      return const _NotificationStyle(
+        tag: 'KẾT QUẢ BÁO CÁO',
+        icon: Icons.gavel_outlined,
+        iconBg: Color(0xFFDCFCE7),
+        iconColor: Color(0xFF15803D),
+        accentColor: Color(0xFF15803D),
+        badgeBg: Color(0xFFF0FDF4),
+        actionLabel: 'Xem kết quả xử lý',
+      );
+    }
+    if (type == 'new_rating') {
+      return const _NotificationStyle(
+        tag: 'ĐÁNH GIÁ MỚI',
+        icon: Icons.star_outline_rounded,
+        iconBg: Color(0xFFFEF3C7),
+        iconColor: Color(0xFFB45309),
+        accentColor: Color(0xFFD97706),
+        badgeBg: Color(0xFFFFFBEB),
+        actionLabel: 'Xem tài liệu',
+      );
+    }
+    if (type == 'new_comment' || type == 'comment_reply') {
+      return const _NotificationStyle(
+        tag: 'TƯƠNG TÁC BÌNH LUẬN',
+        icon: Icons.chat_bubble_outline_rounded,
+        iconBg: Color(0xFFE0F2FE),
+        iconColor: Color(0xFF0369A1),
+        accentColor: Color(0xFF0284C7),
+        badgeBg: Color(0xFFEFF6FF),
+        actionLabel: 'Đến bình luận',
+      );
+    }
+    if (type == 'feedback_reply' || refType == 'gop_y') {
+      return const _NotificationStyle(
+        tag: 'PHẢN HỒI GÓP Ý',
+        icon: Icons.support_agent_outlined,
+        iconBg: Color(0xFFCCFBF1),
+        iconColor: Color(0xFF0F766E),
+        accentColor: Color(0xFF0F766E),
+        badgeBg: Color(0xFFF0FDFA),
+        actionLabel: 'Xem phản hồi Admin',
+      );
+    }
+    return _NotificationStyle(
+      tag: 'THÔNG BÁO HỆ THỐNG',
+      icon: Icons.campaign_outlined,
+      iconBg: const Color(0xFFE2E8F0),
+      iconColor: const Color(0xFF334155),
+      accentColor: const Color(0xFF0D6EFD),
+      badgeBg: const Color(0xFFF1F5F9),
+      actionLabel:
+          refType == 'tai_lieu' ? 'Mở tài liệu liên kết' : 'Xem chi tiết',
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Lọc theo tabs
-    final filteredItems = _wireframeItems.where((item) {
-      if (_selectedFilter == 'all') return true;
-      if (_selectedFilter == 'moderation') return item['type'] == 'moderation';
-      if (_selectedFilter == 'interaction') return item['type'] == 'interaction';
-      return true;
-    }).toList();
-
-    final unreadCount = _wireframeItems.where((i) => i['is_unread'] == true).length;
-
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.school, color: Colors.blue),
-            SizedBox(width: 8),
-            Text('Student Docs', style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
+        title: const Text(
+          'Thông báo',
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_none_rounded),
-            onPressed: () {},
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16, left: 4),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: Colors.blue.shade100,
-              child: const Icon(Icons.person, size: 20, color: Colors.blue),
+          if (_unreadCount > 0)
+            TextButton.icon(
+              onPressed: _isMarkingAll ? null : _markAllAsRead,
+              icon: _isMarkingAll
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.done_all, size: 18),
+              label: const Text(
+                'Đọc tất cả',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
             ),
-          ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // =================================================================
-            // 1. TOP BANNER: QUY TRÌNH 9: THÔNG BÁO NỘI BỘ & DEEP-LINK
-            // =================================================================
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0A3A75), Color(0xFF0D47A1)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0D47A1).withValues(alpha: 0.25),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.hub_outlined, color: Colors.white, size: 28),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Text(
-                                'PIPELINE NODE #09',
-                                style: TextStyle(
-                                  color: Color(0xFFBAE6FD),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.circle, color: Color(0xFF10B981), size: 6),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Deep-link Active',
-                                    style: TextStyle(
-                                      color: Color(0xFF34D399),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Quy trình 9: Thông báo nội bộ & Deep-link',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Hệ thống kích hoạt chuyển hướng ngữ cảnh tài liệu & kiểm duyệt tức thì.',
-                          style: TextStyle(
-                            color: Color(0xFFE2E8F0),
-                            fontSize: 12,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // =================================================================
-            // 2. HEADER THÔNG BÁO & NÚT ĐÁNH DẤU TẤT CẢ ĐÃ ĐỌC
-            // =================================================================
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      body: Column(
+        children: [
+          // Header tổng quan & bộ lọc
+          Container(
+            width: double.infinity,
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Thông\nbáo',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                        height: 1.1,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0D6EFD),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '$unreadCount chưa\nđọc',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          height: 1.1,
+                    Row(
+                      children: [
+                        const Text(
+                          'Hộp thư thông báo',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
-                        textAlign: TextAlign.center,
+                        const SizedBox(width: 8),
+                        if (_unreadCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0D6EFD),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              '$_unreadCount chưa đọc',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    Text(
+                      '$_total mục',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
                       ),
                     ),
                   ],
                 ),
-                TextButton.icon(
-                  onPressed: _markAllAsRead,
-                  icon: const Icon(Icons.done_all, color: Color(0xFF0D6EFD), size: 18),
-                  label: const Text(
-                    'Đánh dấu tất cả đã\nđọc',
-                    style: TextStyle(
-                      color: Color(0xFF0D6EFD),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1.15,
-                    ),
-                    textAlign: TextAlign.right,
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildFilterChip(
+                        label: 'Tất cả',
+                        icon: Icons.grid_view_rounded,
+                        selected: _selectedFilter == 'all',
+                        onTap: () => _onSelectFilter('all'),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(
+                        label: 'Kiểm duyệt',
+                        icon: Icons.verified_user_outlined,
+                        selected: _selectedFilter == 'moderation',
+                        onTap: () => _onSelectFilter('moderation'),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(
+                        label: 'Tương tác',
+                        icon: Icons.chat_bubble_outline_rounded,
+                        selected: _selectedFilter == 'interaction',
+                        onTap: () => _onSelectFilter('interaction'),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(
+                        label: 'Hệ thống',
+                        icon: Icons.campaign_outlined,
+                        selected: _selectedFilter == 'system',
+                        onTap: () => _onSelectFilter('system'),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
+          ),
+          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+
+          // Nội dung danh sách (RefreshIndicator + Load more + Empty / Error)
+          Expanded(child: _buildListBody()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListBody() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    // UC9.1 E2: Mất kết nối mạng -> Thông báo lỗi + nút Thử lại
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wifi_off_rounded,
+                  size: 60, color: Colors.redAccent),
+              const SizedBox(height: 14),
+              const Text(
+                'Không thể tải danh sách thông báo',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _errorMessage!,
+                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: () => _loadNotifications(reset: true),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // UC9.1 E1: Không có thông báo nào
+    if (_items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => _loadNotifications(reset: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: MediaQuery.of(context).size.height * 0.18),
+            Icon(
+              Icons.notifications_off_outlined,
+              size: 72,
+              color: Colors.grey.shade400,
+            ),
             const SizedBox(height: 14),
-
-            // =================================================================
-            // 3. HÀNG FILTER PILLS (Tất cả, Kiểm duyệt, Tương tác)
-            // =================================================================
-            Row(
-              children: [
-                _buildFilterChip(
-                  label: 'Tất cả 4',
-                  icon: Icons.grid_view_rounded,
-                  selected: _selectedFilter == 'all',
-                  onTap: () => setState(() => _selectedFilter = 'all'),
-                ),
-                const SizedBox(width: 8),
-                _buildFilterChip(
-                  label: 'Kiểm duyệt',
-                  icon: Icons.verified_user_outlined,
-                  selected: _selectedFilter == 'moderation',
-                  hasDot: true,
-                  onTap: () => setState(() => _selectedFilter = 'moderation'),
-                ),
-                const SizedBox(width: 8),
-                _buildFilterChip(
-                  label: 'Tương tác',
-                  icon: Icons.chat_bubble_outline_rounded,
-                  selected: _selectedFilter == 'interaction',
-                  hasDot: true,
-                  onTap: () => setState(() => _selectedFilter = 'interaction'),
-                ),
-              ],
+            const Text(
+              'Bạn chưa có thông báo nào',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF334155),
+              ),
             ),
-            const SizedBox(height: 18),
-
-            // =================================================================
-            // 4. DANH SÁCH CARDS THÔNG BÁO THEO ĐÚNG WIREFRAME
-            // =================================================================
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: filteredItems.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 16),
-              itemBuilder: (context, index) {
-                final item = filteredItems[index];
-                return _buildNotificationCard(item);
-              },
+            const SizedBox(height: 6),
+            const Text(
+              'Kéo xuống để làm mới khi có kết quả duyệt tài liệu hoặc bình luận mới.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
             ),
-            const SizedBox(height: 24),
           ],
         ),
+      );
+    }
+
+    // UC9.1 A1 (Pull to refresh) + A2 (Load more)
+    return RefreshIndicator(
+      onRefresh: () => _loadNotifications(reset: true),
+      child: ListView.separated(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: _items.length + (_isLoadingMore || _hasMore ? 1 : 0),
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          if (index >= _items.length) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: _isLoadingMore
+                    ? const CircularProgressIndicator(strokeWidth: 2)
+                    : TextButton(
+                        onPressed: () => _loadNotifications(reset: false),
+                        child: const Text('Tải thêm thông báo cũ hơn'),
+                      ),
+              ),
+            );
+          }
+          return _buildNotificationCard(_items[index]);
+        },
       ),
     );
   }
@@ -384,13 +637,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     required String label,
     required IconData icon,
     required bool selected,
-    bool hasDot = false,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFF0A3A75) : const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(20),
@@ -415,260 +667,195 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 fontWeight: selected ? FontWeight.bold : FontWeight.w500,
               ),
             ),
-            if (hasDot) ...[
-              const SizedBox(width: 5),
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: selected ? Colors.white : const Color(0xFF0D6EFD),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildNotificationCard(Map<String, dynamic> item) {
-    final isUnread = item['is_unread'] == true;
-    final iconType = item['icon_type'];
+  Widget _buildNotificationCard(NotificationModel item) {
+    final isUnread = !item.daDoc;
+    final style = _styleFor(item);
 
-    // Màu sắc theo loại
-    Color iconBgColor = const Color(0xFFEFF6FF);
-    Widget iconWidget = const Icon(Icons.check, color: Color(0xFF0D6EFD));
-    Color deepLinkBg = const Color(0xFFF1F5F9);
-    Color deepLinkText = const Color(0xFF0D6EFD);
-
-    if (iconType == 'approved') {
-      iconBgColor = const Color(0xFFE0F2FE);
-      iconWidget = const Icon(Icons.check_circle_outline, color: Color(0xFF0284C7), size: 24);
-      deepLinkBg = const Color(0xFFEFF6FF);
-      deepLinkText = const Color(0xFF0284C7);
-    } else if (iconType == 'avatar') {
-      iconBgColor = const Color(0xFF38BDF8);
-      iconWidget = Text(
-        item['avatar_text'] ?? 'MK',
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-      );
-      deepLinkBg = const Color(0xFFEFF6FF);
-      deepLinkText = const Color(0xFF0284C7);
-    } else if (iconType == 'warning') {
-      iconBgColor = const Color(0xFFFEE2E2);
-      iconWidget = const Icon(Icons.shield_outlined, color: Color(0xFFDC2626), size: 24);
-      deepLinkBg = const Color(0xFFFEF2F2);
-      deepLinkText = const Color(0xFFDC2626);
-    } else if (iconType == 'system') {
-      iconBgColor = const Color(0xFFE2E8F0);
-      iconWidget = const Icon(Icons.dns_outlined, color: Color(0xFF475569), size: 24);
-      deepLinkBg = const Color(0xFFF1F5F9);
-      deepLinkText = const Color(0xFF64748B);
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    return Material(
+      color: isUnread ? const Color(0xFFF0F7FF) : Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: () => _handleNotificationTap(item),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color:
+                  isUnread ? const Color(0xFF93C5FD) : const Color(0xFFE2E8F0),
+            ),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header card: Icon + Tag + Time
-          Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Stack(
-                clipBehavior: Clip.none,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: iconBgColor,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    alignment: Alignment.center,
-                    child: iconWidget,
-                  ),
-                  if (isUnread)
-                    Positioned(
-                      top: -2,
-                      right: -2,
-                      child: Container(
-                        width: 10,
-                        height: 10,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
                         decoration: BoxDecoration(
-                          color: iconType == 'warning' ? const Color(0xFFDC2626) : const Color(0xFF0284C7),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
+                          color: style.iconBg,
+                          borderRadius: BorderRadius.circular(12),
                         ),
+                        alignment: Alignment.center,
+                        child:
+                            Icon(style.icon, color: style.iconColor, size: 22),
                       ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: iconType == 'warning'
-                                ? const Color(0xFFFEE2E2)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            item['tag'],
-                            style: TextStyle(
-                              color: iconType == 'warning'
-                                  ? const Color(0xFFDC2626)
-                                  : const Color(0xFF0369A1),
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.4,
+                      if (isUnread)
+                        Positioned(
+                          top: -2,
+                          right: -2,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: style.accentColor,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
                             ),
                           ),
                         ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: style.badgeBg,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  style.tag,
+                                  style: TextStyle(
+                                    color: style.accentColor,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.3,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _formatRelativeTime(item.ngayTao),
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
                         Text(
-                          item['time'],
-                          style: const TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 11,
+                          item.tieuDe,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight:
+                                isUnread ? FontWeight.bold : FontWeight.w600,
+                            color: const Color(0xFF0F172A),
+                            height: 1.3,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      item['title'],
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: iconType == 'warning' ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              if (item.noiDung.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  item.noiDung,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF334155),
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
                 ),
-              ),
-            ],
-          ),
-
-          // Nội dung text
-          if (item['content'] != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              item['content'],
-              style: const TextStyle(
-                color: Color(0xFF334155),
-                fontSize: 13,
-                height: 1.4,
-              ),
-            ),
-          ],
-
-          // Quote box (trích dẫn bình luận nếu có)
-          if (item['quote'] != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: const Border(
-                  left: BorderSide(color: Color(0xFF0284C7), width: 3),
-                ),
-              ),
-              child: Text(
-                item['quote'],
-                style: const TextStyle(
-                  color: Color(0xFF475569),
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
-                  height: 1.35,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-
-          // ===================================================================
-          // NÚT DEEP-LINK THEO ĐÚNG WIREFRAME
-          // ===================================================================
-          InkWell(
-            onTap: () => _handleDeepLink(item),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: deepLinkBg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: deepLinkText.withValues(alpha: 0.2)),
-              ),
-              child: Row(
+              ],
+              const SizedBox(height: 10),
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        iconType == 'warning'
-                            ? Icons.shield_outlined
-                            : iconType == 'avatar'
-                                ? Icons.reply_rounded
-                                : Icons.link_rounded,
-                        size: 15,
-                        color: deepLinkText,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        "loai_tham_chieu = '${item['loai_tham_chieu']}'",
-                        style: TextStyle(
-                          color: const Color(0xFF64748B),
-                          fontSize: 11,
-                          fontFamily: 'monospace',
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    isUnread ? 'Chưa đọc' : 'Đã đọc',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: isUnread
+                          ? const Color(0xFF0D6EFD)
+                          : const Color(0xFF94A3B8),
+                    ),
                   ),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        item['action_label'],
+                        style.actionLabel,
                         style: TextStyle(
-                          color: deepLinkText,
+                          color: style.accentColor,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(width: 4),
-                      if (item['action_label'] != 'Đã xem')
-                        Icon(Icons.arrow_forward_rounded, size: 14, color: deepLinkText),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: style.accentColor,
+                      ),
                     ],
                   ),
                 ],
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
+}
+
+class _NotificationStyle {
+  final String tag;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final Color accentColor;
+  final Color badgeBg;
+  final String actionLabel;
+
+  const _NotificationStyle({
+    required this.tag,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.accentColor,
+    required this.badgeBg,
+    required this.actionLabel,
+  });
 }

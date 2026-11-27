@@ -1,14 +1,93 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../document/screens/document_detail_screen.dart';
 import '../../notifications/services/notification_service.dart';
+import '../../social/models/document_model.dart';
+import '../../social/services/social_api.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  final NotificationService _notifService = NotificationService();
+  final SocialApi _socialApi = SocialApi();
+
+  List<DocumentModel> _featuredDocs = [];
+  bool _loadingDocs = true;
+  String? _docsError;
+  Timer? _notifPollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshAll();
+    // Tự động làm mới số thông báo chưa đọc mỗi 15 giây để badge cập nhật realtime
+    _notifPollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && FirebaseAuth.instance.currentUser != null) {
+        _notifService.getUnreadCount();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifPollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _notifService.getUnreadCount();
+      _loadFeaturedDocuments();
+    }
+  }
+
+  Future<void> _refreshAll() async {
+    await Future.wait([
+      _notifService.getUnreadCount(),
+      _loadFeaturedDocuments(),
+    ]);
+  }
+
+  Future<void> _loadFeaturedDocuments() async {
+    if (mounted) {
+      setState(() {
+        _loadingDocs = true;
+        _docsError = null;
+      });
+    }
+    try {
+      final result = await _socialApi.searchDocuments(
+        sort: 'most_downloaded',
+        limit: 5,
+      );
+      if (!mounted) return;
+      setState(() {
+        _featuredDocs = result.items;
+        _loadingDocs = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _docsError = e.toString().replaceFirst('Exception: ', '');
+        _loadingDocs = false;
+      });
+    }
+  }
 
   // Hàm xử lý đăng xuất
   Future<void> _logout(BuildContext context) async {
+    _notifService.resetUnreadCount();
     await FirebaseAuth.instance.signOut();
 
     if (!context.mounted) return;
@@ -19,7 +98,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     final displayName = user?.displayName ?? user?.email?.split('@').first ?? 'Bạn';
-    final notifService = NotificationService();
+    final notifService = _notifService;
 
     return Scaffold(
       appBar: AppBar(
@@ -44,7 +123,10 @@ class HomeScreen extends StatelessWidget {
                   IconButton(
                     tooltip: 'Thông báo',
                     icon: const Icon(Icons.notifications_none),
-                    onPressed: () => Navigator.pushNamed(context, '/notifications'),
+                    onPressed: () async {
+                      await Navigator.pushNamed(context, '/notifications');
+                      notifService.getUnreadCount();
+                    },
                   ),
                   if (unreadCount > 0)
                     Positioned(
@@ -96,9 +178,7 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          await notifService.getUnreadCount();
-        },
+        onRefresh: _refreshAll,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
@@ -216,28 +296,81 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
 
-              // Card tài liệu mẫu 1
-              _buildFeaturedDocCard(
-                context,
-                id: 1,
-                title: 'Đề thi & Đáp án Lập trình thiết bị di động 2026',
-                subject: 'Lập trình di động',
-                author: 'Khoa CNTT - HUIT',
-                downloads: 342,
-                rating: 4.9,
-              ),
-              const SizedBox(height: 10),
-
-              // Card tài liệu mẫu 2
-              _buildFeaturedDocCard(
-                context,
-                id: 2,
-                title: 'Tài liệu ôn tập Cơ sở dữ liệu nâng cao',
-                subject: 'Hệ cơ sở dữ liệu',
-                author: 'Nguyễn Văn Minh',
-                downloads: 215,
-                rating: 4.8,
-              ),
+              if (_loadingDocs)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_docsError != null)
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: Colors.red.shade200),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Text(
+                          'Không tải được danh sách tài liệu: $_docsError',
+                          style: const TextStyle(fontSize: 13, color: Colors.redAccent),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _loadFeaturedDocuments,
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: const Text('Thử lại'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (_featuredDocs.isEmpty)
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: Colors.grey.shade200),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                    child: Column(
+                      children: [
+                        Icon(Icons.menu_book_outlined, size: 40, color: Colors.grey.shade400),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Chưa có tài liệu nào được duyệt',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Hãy đăng tải tài liệu đầu tiên hoặc kéo xuống để làm mới.',
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                ..._featuredDocs.map(
+                  (doc) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _buildFeaturedDocCard(
+                      context,
+                      id: doc.maTaiLieu,
+                      title: doc.tieuDe,
+                      subject: doc.tenMonHoc ?? doc.tenLoai ?? 'Chưa gắn môn',
+                      author: doc.dangAnDanh
+                          ? 'Người dùng ẩn danh'
+                          : (doc.tenNguoiDang ?? 'Sinh viên'),
+                      downloads: doc.luotTai,
+                      rating: doc.diemDanhGiaTb,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -294,13 +427,16 @@ class HomeScreen extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          Navigator.push(
+        onTap: () async {
+          await Navigator.push(
             context,
             MaterialPageRoute(
               builder: (_) => DocumentDetailScreen(documentId: id),
             ),
           );
+          if (mounted) {
+            _refreshAll();
+          }
         },
         child: Padding(
           padding: const EdgeInsets.all(14),

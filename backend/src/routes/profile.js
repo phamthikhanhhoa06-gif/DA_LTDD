@@ -52,9 +52,33 @@ router.use(
 
 // GET /api/profile/me
 router.get('/me', async (req, res, next) => {
-  res.json({
-    user: req.currentUser
-  });
+  try {
+    const pool = await poolPromise;
+    const statsResult = await pool.request()
+      .input('ma_nguoi_dung', sql.Int, req.currentUser.ma_nguoi_dung)
+      .query(`
+        SELECT
+          COUNT(*) AS so_tai_lieu,
+          COALESCE(SUM(luot_tai), 0) AS so_luot_tai,
+          COALESCE(SUM(luot_xem), 0) AS so_luot_xem
+        FROM TAI_LIEU
+        WHERE ma_nguoi_dang = @ma_nguoi_dung
+          AND da_xoa = 0;
+      `);
+
+    const stats = statsResult.recordset[0] || {};
+
+    res.json({
+      user: {
+        ...req.currentUser,
+        so_tai_lieu: Number(stats.so_tai_lieu || 0),
+        so_luot_tai: Number(stats.so_luot_tai || 0),
+        so_luot_xem: Number(stats.so_luot_xem || 0)
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // PUT /api/profile/me

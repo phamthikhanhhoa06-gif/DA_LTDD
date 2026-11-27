@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import api from '../api';
 
 const LIMIT = 20;
 
 export default function UsersPage() {
-  const [q, setQ] = useState('');
-  const [keyword, setKeyword] = useState('');
+  const [searchParams] = useSearchParams();
+  const initialQuery = (searchParams.get('q') || '').trim();
+
+  const [q, setQ] = useState(initialQuery);
+  const [keyword, setKeyword] = useState(initialQuery);
 
   const [users, setUsers] = useState([]);
   const [page, setPage] = useState(1);
@@ -15,6 +19,13 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(false);
   const [processingId, setProcessingId] = useState(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const paramQ = (searchParams.get('q') || '').trim();
+    setQ(paramQ);
+    setKeyword(paramQ);
+    setPage(1);
+  }, [searchParams]);
 
   async function loadUsers(pageValue = page, keywordValue = keyword) {
     setLoading(true);

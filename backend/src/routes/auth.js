@@ -267,8 +267,67 @@ router.post('/register', registerLimiter, async (req, res, next) => {
   }
 });
 
-// Sau khi user bấm link xác thực email, Flutter gọi API này để sync DB
-router.post('/sync-email-verification', requireFirebaseAuth, async (req, res, next) => {
+// Kiểm tra email có thuộc miền EDU của trường trước khi đăng ký (SD01 / UC11.2)
+router.post('/validate-email', async (req, res, next) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const maTruong = Number(req.body?.ma_truong);
+
+    if (!isValidEmail(email)) {
+      return res.status(400).json({
+        valid: false,
+        code: 'INVALID_EMAIL',
+        message: 'Email không đúng định dạng'
+      });
+    }
+
+    if (!Number.isInteger(maTruong) || maTruong <= 0) {
+      return res.status(400).json({
+        valid: false,
+        code: 'INVALID_SCHOOL',
+        message: 'Vui lòng chọn trường học hợp lệ'
+      });
+    }
+
+    const pool = await poolPromise;
+    const schoolResult = await pool.request()
+      .input('ma_truong', sql.Int, maTruong)
+      .query(`
+        SELECT ma_truong, ten_truong, mien_email_edu
+        FROM TRUONG_HOC
+        WHERE ma_truong = @ma_truong
+      `);
+
+    const school = schoolResult.recordset[0];
+    if (!school) {
+      return res.status(404).json({
+        valid: false,
+        code: 'SCHOOL_NOT_FOUND',
+        message: 'Trường học không tồn tại'
+      });
+    }
+
+    if (!matchesEduDomain(email, school.mien_email_edu)) {
+      return res.status(400).json({
+        valid: false,
+        code: 'EMAIL_NOT_EDU',
+        message: `Email phải thuộc miền ${school.mien_email_edu}`
+      });
+    }
+
+    return res.json({
+      valid: true,
+      message: 'Email EDU hợp lệ',
+      mien_email_edu: school.mien_email_edu
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Sau khi user bấm link xác thực email, Flutter gọi API này để sync DB (UC11.2)
+// Hỗ trợ cả /sync-email-verification và alias /sync-verification
+router.post(['/sync-email-verification', '/sync-verification'], requireFirebaseAuth, async (req, res, next) => {
   try {
     const uid = req.firebaseToken.uid;
 

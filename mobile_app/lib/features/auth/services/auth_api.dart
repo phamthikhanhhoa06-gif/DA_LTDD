@@ -73,10 +73,10 @@ class AuthApi {
       '/profile/me',
       token: token,
       body: {
-        'ho_ten': ?hoTen,
-        'ma_khoa': ?maKhoa,
-        'nam_hoc': ?namHoc,
-        'mac_dinh_an_danh': ?macDinhAnDanh,
+        if (hoTen != null) 'ho_ten': hoTen,
+        if (maKhoa != null) 'ma_khoa': maKhoa,
+        if (namHoc != null) 'nam_hoc': namHoc,
+        if (macDinhAnDanh != null) 'mac_dinh_an_danh': macDinhAnDanh,
       },
     );
   }

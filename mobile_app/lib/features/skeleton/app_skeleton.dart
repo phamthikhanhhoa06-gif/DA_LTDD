@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../auth/screens/home_screen.dart';
@@ -70,13 +71,15 @@ class _AppSkeletonState extends State<AppSkeleton> {
                 ),
                 child: const Icon(Icons.menu_book_rounded, size: 40, color: Color(0xFF0D6EFD)),
               ),
-              accountName: const Text(
-                'EduShare - Student Docs',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              accountName: Text(
+                FirebaseAuth.instance.currentUser?.displayName?.isNotEmpty == true
+                    ? FirebaseAuth.instance.currentUser!.displayName!
+                    : 'EduShare - Student Docs',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
-              accountEmail: const Text(
-                'Đại học Công Thương TP.HCM • ĐHQG',
-                style: TextStyle(fontSize: 12, color: Colors.white70),
+              accountEmail: Text(
+                FirebaseAuth.instance.currentUser?.email ?? '',
+                style: const TextStyle(fontSize: 12, color: Colors.white70),
               ),
             ),
             ListTile(
@@ -125,17 +128,37 @@ class _AppSkeletonState extends State<AppSkeleton> {
               },
             ),
             const Divider(),
-            ListTile(
-              leading: const Icon(Icons.notifications_active_outlined, color: Color(0xFF0284C7)),
-              title: const Text('Quy trình 9: Thông báo & Deep-link'),
-              subtitle: const Text('Mở toàn màn hình thông báo wireframe'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-                );
-              },
+            ValueListenableBuilder<int>(
+              valueListenable: _notifService.unreadCountNotifier,
+              builder: (context, unreadCount, _) => ListTile(
+                leading: const Icon(Icons.notifications_active_outlined, color: Color(0xFF0284C7)),
+                title: const Text('Thông báo'),
+                trailing: unreadCount > 0
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.red,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '$unreadCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    : null,
+                onTap: () async {
+                  Navigator.pop(context);
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                  );
+                  _notifService.getUnreadCount();
+                },
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.rate_review_outlined, color: Colors.teal),
@@ -151,15 +174,6 @@ class _AppSkeletonState extends State<AppSkeleton> {
               onTap: () {
                 Navigator.pop(context);
                 Navigator.pushNamed(context, '/settings');
-              },
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.login, color: Colors.orange),
-              title: const Text('Màn hình Đăng nhập (Auth Test)'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.pushNamed(context, '/login');
               },
             ),
           ],

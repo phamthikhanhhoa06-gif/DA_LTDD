@@ -4,6 +4,7 @@ import '../../../core/api_client.dart';
 import '../models/category_item.dart';
 import '../models/comment_model.dart';
 import '../models/document_model.dart';
+import '../models/json_utils.dart';
 import '../models/rating_model.dart';
 import '../models/report_model.dart';
 
@@ -77,9 +78,9 @@ class SocialApi {
         .toList();
     return SearchResult(
       items: items,
-      page: (data['page'] as num?)?.toInt() ?? page,
-      total: (data['total'] as num?)?.toInt() ?? items.length,
-      hasMore: data['has_more'] == true,
+      page: jsonInt(data['page']) ?? page,
+      total: jsonInt(data['total']) ?? items.length,
+      hasMore: jsonBool(data['has_more']),
     );
   }
 
@@ -92,7 +93,7 @@ class SocialApi {
     final flat = (data['items'] as List<dynamic>? ?? [])
         .map((e) => CommentModel.fromJson(e as Map<String, dynamic>))
         .toList();
-    final total = (data['total'] as num?)?.toInt() ?? flat.length;
+    final total = jsonInt(data['total']) ?? flat.length;
     return (CommentModel.buildTree(flat), total);
   }
 

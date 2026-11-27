@@ -7,6 +7,7 @@ const {
   loadDbUser,
   requireAdmin
 } = require('../middlewares/auth');
+const { recordAuditLog } = require('../utils/auditLogger');
 
 const router = express.Router();
 
@@ -95,7 +96,7 @@ router.patch('/:id/status', async (req, res, next) => {
     const findResult = await pool.request()
       .input('id', sql.Int, maNguoiDung)
       .query(`
-        SELECT ma_nguoi_dung, uid_firebase, vai_tro
+        SELECT ma_nguoi_dung, uid_firebase, email, ho_ten, vai_tro
         FROM NGUOI_DUNG
         WHERE ma_nguoi_dung = @id
       `);
@@ -138,9 +139,22 @@ router.patch('/:id/status', async (req, res, next) => {
         WHERE ma_nguoi_dung = @id
       `);
 
+    const updatedUser = updateResult.recordset[0];
+    const reason = req.body?.ly_do ? String(req.body.ly_do).trim() : '';
+
+    // Ghi nhật ký kiểm toán (UC11.3 / UC-D20)
+    await recordAuditLog({
+      ma_nguoi_thuc_hien: req.currentUser.ma_nguoi_dung,
+      hanh_dong: status === 'locked' ? 'LOCK_USER' : 'UNLOCK_USER',
+      loai_thuc_the: 'nguoi_dung',
+      ma_thuc_the: maNguoiDung,
+      chi_tiet: `${status === 'locked' ? 'Khóa' : 'Mở khóa'} tài khoản ${target.email || `#${maNguoiDung}`}${reason ? `. Lý do: ${reason}` : ''}`,
+      ip_address: req.ip || req.socket?.remoteAddress
+    });
+
     res.json({
       message: status === 'locked' ? 'Đã khóa tài khoản' : 'Đã mở khóa tài khoản',
-      user: updateResult.recordset[0]
+      user: updatedUser
     });
   } catch (err) {
     next(err);
@@ -165,7 +179,7 @@ router.patch('/:id/role', async (req, res, next) => {
     const findResult = await pool.request()
       .input('id', sql.Int, maNguoiDung)
       .query(`
-        SELECT ma_nguoi_dung, vai_tro
+        SELECT ma_nguoi_dung, email, ho_ten, vai_tro
         FROM NGUOI_DUNG
         WHERE ma_nguoi_dung = @id
       `);
@@ -196,11 +210,23 @@ router.patch('/:id/role', async (req, res, next) => {
         WHERE ma_nguoi_dung = @id
       `);
 
+    const updatedUser = updateResult.recordset[0];
+
+    // Ghi nhật ký kiểm toán (UC11.3 / UC-D20)
+    await recordAuditLog({
+      ma_nguoi_thuc_hien: req.currentUser.ma_nguoi_dung,
+      hanh_dong: vaiTro === 'moderator' ? 'GRANT_MODERATOR' : 'REVOKE_MODERATOR',
+      loai_thuc_the: 'nguoi_dung',
+      ma_thuc_the: maNguoiDung,
+      chi_tiet: `${vaiTro === 'moderator' ? 'Cấp quyền Moderator cho' : 'Thu hồi quyền Moderator của'} ${target.email || `#${maNguoiDung}`}`,
+      ip_address: req.ip || req.socket?.remoteAddress
+    });
+
     res.json({
       message: vaiTro === 'moderator'
         ? 'Đã cấp quyền Moderator'
         : 'Đã thu hồi quyền Moderator',
-      user: updateResult.recordset[0]
+      user: updatedUser
     });
   } catch (err) {
     next(err);

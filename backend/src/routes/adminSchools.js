@@ -8,6 +8,7 @@ const {
 } = require('../middlewares/auth');
 
 const { normalizeDomain } = require('../utils/email');
+const { recordAuditLog } = require('../utils/auditLogger');
 
 const router = express.Router();
 
@@ -109,9 +110,20 @@ router.post('/', async (req, res, next) => {
         )
       `);
 
+    const createdSchool = result.recordset[0];
+
+    await recordAuditLog({
+      ma_nguoi_thuc_hien: req.currentUser.ma_nguoi_dung,
+      hanh_dong: 'CREATE_SCHOOL',
+      loai_thuc_the: 'truong_hoc',
+      ma_thuc_the: createdSchool?.ma_truong || null,
+      chi_tiet: `Thêm trường "${tenTruong}" (${maCode}) với miền @${domain}`,
+      ip_address: req.ip || req.socket?.remoteAddress
+    });
+
     return res.status(201).json({
       message: 'Đã thêm trường học',
-      school: result.recordset[0],
+      school: createdSchool,
     });
   } catch (err) {
     handleSqlUniqueError(err, res, next);
@@ -169,6 +181,15 @@ router.put('/:ma_truong', async (req, res, next) => {
         message: 'Không tìm thấy trường học',
       });
     }
+
+    await recordAuditLog({
+      ma_nguoi_thuc_hien: req.currentUser.ma_nguoi_dung,
+      hanh_dong: 'UPDATE_SCHOOL',
+      loai_thuc_the: 'truong_hoc',
+      ma_thuc_the: maTruong,
+      chi_tiet: `Cập nhật trường "${tenTruong}" (${maCode}) — miền @${domain}`,
+      ip_address: req.ip || req.socket?.remoteAddress
+    });
 
     return res.json({
       message: 'Đã cập nhật trường học',
@@ -232,9 +253,20 @@ router.post(['/:ma_truong/departments', '/:ma_truong/khoas'], async (req, res, n
         VALUES (@ma_truong, @ten_khoa, SYSUTCDATETIME())
       `);
 
+    const createdDept = result.recordset[0];
+
+    await recordAuditLog({
+      ma_nguoi_thuc_hien: req.currentUser.ma_nguoi_dung,
+      hanh_dong: 'CREATE_DEPARTMENT',
+      loai_thuc_the: 'khoa',
+      ma_thuc_the: createdDept?.ma_khoa || null,
+      chi_tiet: `Thêm khoa "${tenKhoa}" cho trường #${maTruong}`,
+      ip_address: req.ip || req.socket?.remoteAddress
+    });
+
     res.status(201).json({
       message: 'Đã thêm khoa',
-      department: result.recordset[0],
+      department: createdDept,
     });
   } catch (err) {
     if (err.number === 547) {
@@ -273,9 +305,20 @@ router.put(['/departments/:ma_khoa', '/khoas/:ma_khoa'], async (req, res, next) 
       return res.status(404).json({ message: 'Không tìm thấy khoa' });
     }
 
+    const updatedDept = result.recordset[0];
+
+    await recordAuditLog({
+      ma_nguoi_thuc_hien: req.currentUser.ma_nguoi_dung,
+      hanh_dong: 'UPDATE_DEPARTMENT',
+      loai_thuc_the: 'khoa',
+      ma_thuc_the: maKhoa,
+      chi_tiet: `Cập nhật tên khoa #${maKhoa} thành "${tenKhoa}"`,
+      ip_address: req.ip || req.socket?.remoteAddress
+    });
+
     res.json({
       message: 'Đã cập nhật khoa',
-      department: result.recordset[0],
+      department: updatedDept,
     });
   } catch (err) {
     if ([2601, 2627].includes(err.number)) {
@@ -309,11 +352,20 @@ router.delete(['/departments/:ma_khoa', '/khoas/:ma_khoa'], async (req, res, nex
     const deleteResult = await pool
       .request()
       .input('ma_khoa', sql.Int, maKhoa)
-      .query(`DELETE FROM KHOA WHERE ma_khoa = @ma_khoa`);
+      .query(`DELETE FROM KHOA OUTPUT DELETED.ten_khoa WHERE ma_khoa = @ma_khoa`);
 
-    if (deleteResult.rowsAffected[0] === 0) {
+    if (!deleteResult.recordset[0]) {
       return res.status(404).json({ message: 'Không tìm thấy khoa' });
     }
+
+    await recordAuditLog({
+      ma_nguoi_thuc_hien: req.currentUser.ma_nguoi_dung,
+      hanh_dong: 'DELETE_DEPARTMENT',
+      loai_thuc_the: 'khoa',
+      ma_thuc_the: maKhoa,
+      chi_tiet: `Xóa khoa "${deleteResult.recordset[0].ten_khoa}" (#${maKhoa})`,
+      ip_address: req.ip || req.socket?.remoteAddress
+    });
 
     res.json({ message: 'Đã xóa khoa' });
   } catch (err) {

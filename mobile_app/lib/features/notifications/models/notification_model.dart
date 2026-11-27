@@ -23,10 +23,19 @@ class NotificationModel {
     this.ngayDoc,
   });
 
+  static int _toInt(dynamic value, [int fallback = 0]) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value != null) {
+      return int.tryParse(value.toString()) ?? fallback;
+    }
+    return fallback;
+  }
+
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
     return NotificationModel(
-      maThongBao: json['ma_thong_bao'] as int? ?? 0,
-      maNguoiDung: json['ma_nguoi_dung'] as int? ?? 0,
+      maThongBao: _toInt(json['ma_thong_bao']),
+      maNguoiDung: _toInt(json['ma_nguoi_dung']),
       loaiThongBao: json['loai_thong_bao']?.toString() ?? 'system',
       tieuDe: json['tieu_de']?.toString() ?? '',
       noiDung: json['noi_dung']?.toString() ?? '',

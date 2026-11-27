@@ -237,9 +237,38 @@ CREATE UNIQUE INDEX UQ_BAOCAO_NGUOI_BINHLUAN
     WHERE ma_binh_luan IS NOT NULL;
 GO
 
+DECLARE @sql NVARCHAR(MAX);
+DECLARE cur CURSOR FOR
+SELECT 
+    'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id)) + '.' + QUOTENAME(OBJECT_NAME(fk.parent_object_id)) +
+    ' DROP CONSTRAINT ' + QUOTENAME(fk.name) + '; ' +
+    'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id)) + '.' + QUOTENAME(OBJECT_NAME(fk.parent_object_id)) +
+    ' ADD CONSTRAINT ' + QUOTENAME(fk.name) +
+    ' FOREIGN KEY (' + QUOTENAME(COL_NAME(fkc.parent_object_id, fkc.parent_column_id)) + ')' +
+    ' REFERENCES ' + QUOTENAME(OBJECT_SCHEMA_NAME(fk.referenced_object_id)) + '.' + QUOTENAME(OBJECT_NAME(fk.referenced_object_id)) +
+    ' (' + QUOTENAME(COL_NAME(fkc.referenced_object_id, fkc.referenced_column_id)) + ')' +
+    ' ON DELETE CASCADE;'
+FROM sys.foreign_keys fk
+INNER JOIN sys.foreign_key_columns fkc 
+    ON fk.object_id = fkc.constraint_object_id
+WHERE OBJECT_NAME(fk.referenced_object_id) IN ('TAI_LIEU', 'NGUOI_DUNG')
+  AND fk.delete_referential_action_desc = 'NO_ACTION';
 
-
-
+OPEN cur;
+FETCH NEXT FROM cur INTO @sql;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    BEGIN TRY
+        EXEC sp_executesql @sql;
+        PRINT N'Thành công: ' + @sql;
+    END TRY
+    BEGIN CATCH
+        PRINT N'Bỏ qua (do multiple cascade paths): ' + @sql;
+    END CATCH
+    FETCH NEXT FROM cur INTO @sql;
+END
+CLOSE cur;
+DEALLOCATE cur;
 
 
 
