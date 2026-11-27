@@ -22,8 +22,8 @@ api.interceptors.request.use(async (config) => {
   const user = auth.currentUser ?? (await waitForUser());
 
   if (user) {
-    // Không truyền true: Firebase tự refresh khi token gần hết hạn
-    const token = await user.getIdToken();
+    const forceRefresh = Boolean(config._retryWithFreshToken);
+    const token = await user.getIdToken(forceRefresh);
     config.headers.Authorization = `Bearer ${token}`;
   }
 
@@ -34,9 +34,25 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const status = error.response?.status;
+    const originalConfig = error.config;
 
-    if (status === 401 && !window.location.pathname.startsWith('/login')) {
-      await auth.signOut();
+    // UC-D24: Khi token hết hạn (401), thử force-refresh 1 lần trước khi buộc đăng xuất
+    if (status === 401 && originalConfig && !originalConfig._retryWithFreshToken) {
+      const user = auth.currentUser;
+      if (user) {
+        try {
+          originalConfig._retryWithFreshToken = true;
+          const freshToken = await user.getIdToken(true);
+          originalConfig.headers.Authorization = `Bearer ${freshToken}`;
+          return api(originalConfig);
+        } catch (_) {
+          // Phiên Firebase không còn hiệu lực -> đăng xuất bên dưới
+        }
+      }
+    }
+
+    if ((status === 401 || status === 423) && !window.location.pathname.startsWith('/login')) {
+      await auth.signOut().catch(() => {});
       window.location.replace('/login');
     }
 

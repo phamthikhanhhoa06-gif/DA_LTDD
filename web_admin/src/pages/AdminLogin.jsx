@@ -44,7 +44,7 @@ export default function AdminLogin() {
       // 4. Điều hướng tới trang phù hợp với từng vai trò
       navigate(
         user.vai_tro === 'admin'
-          ? '/users'
+          ? '/dashboard'
           : '/documents/moderation',
         { replace: true }
       );
