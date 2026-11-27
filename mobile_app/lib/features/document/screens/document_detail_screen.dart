@@ -118,13 +118,24 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
       final localPath = await _saveDownloadedFileLocally(bytes);
 
       // Chỉ ghi nhận lượt tải sau khi bytes đã tải thành công và được lưu local.
-      await _documentApi.completeDownload(widget.documentId);
+      final completeResult = await _documentApi.completeDownload(widget.documentId);
 
       if (!mounted) return;
 
+      final serverDownloads = completeResult['luot_tai'];
       setState(() {
         _offlinePath = localPath;
         _signedDownloadUrl = null;
+        if (_document != null) {
+          final currentDownloads =
+              int.tryParse(_document!['luot_tai']?.toString() ?? '') ?? 0;
+          final parsedServerDownloads =
+              int.tryParse(serverDownloads?.toString() ?? '');
+          _document = {
+            ..._document!,
+            'luot_tai': parsedServerDownloads ?? (currentDownloads + 1),
+          };
+        }
       });
 
       _showMessage('Tải tài liệu thành công và đã lưu để sử dụng offline.');
@@ -223,7 +234,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Bấm nút bên dưới để tải tài liệu.',
+                'Link tải bảo mật (Signed URL) có hiệu lực trong 5 phút. Sau 5 phút link sẽ tự động hết hạn, bạn có thể tạo lại link mới bất cứ lúc nào.',
+                style: TextStyle(fontSize: 13, height: 1.4),
               ),
               const SizedBox(height: 14),
               Container(
@@ -332,7 +344,10 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
             _buildOfflineCard(),
           ],
           const SizedBox(height: 14),
-          DocumentSocialSection(maTaiLieu: widget.documentId),
+          DocumentSocialSection(
+            maTaiLieu: widget.documentId,
+            onRated: _loadDocument,
+          ),
         ],
       ),
     );

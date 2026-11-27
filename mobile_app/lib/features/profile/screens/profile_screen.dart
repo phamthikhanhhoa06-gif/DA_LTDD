@@ -28,7 +28,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _avatarPath;
   int _docCount = 0;
   int _downloadCount = 0;
-  String _schoolName = 'Đại học Công Thương TP.HCM (HUIT)';
+  String _schoolName = '';
 
   @override
   void initState() {
@@ -72,8 +72,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _anonymous = user['mac_dinh_an_danh'] == true ||
             user['mac_dinh_an_danh'] == 1;
         _avatarPath = user['link_anh_dai_dien']?.toString();
-        _docCount = user['so_tai_lieu'] ?? 0;
-        _downloadCount = user['so_luot_tai'] ?? 0;
+        _docCount = int.tryParse(user['so_tai_lieu']?.toString() ?? '') ?? 0;
+        _downloadCount =
+            int.tryParse(user['so_luot_tai']?.toString() ?? '') ?? 0;
         if (user['ten_truong'] != null && user['ten_truong'].toString().isNotEmpty) {
           _schoolName = user['ten_truong'].toString();
         }
@@ -223,7 +224,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     final firebaseUser = FirebaseAuth.instance.currentUser;
-    final email = firebaseUser?.email ?? 'sinhvien@huit.edu.vn';
+    final email = firebaseUser?.email ?? '';
     final isEmailVerified = firebaseUser?.emailVerified ?? false;
 
     return Scaffold(
@@ -237,8 +238,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: RefreshIndicator(
+        onRefresh: _loadProfile,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
           child: Column(
@@ -414,7 +418,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ListTile(
                       leading: const Icon(Icons.school, color: Colors.blue),
                       title: const Text('Trường đại học'),
-                      subtitle: Text(_schoolName),
+                      subtitle: Text(
+                        _schoolName.isNotEmpty ? _schoolName : 'Chưa cập nhật',
+                      ),
                     ),
                     const Divider(height: 1),
                     ListTile(
@@ -430,19 +436,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.pushNamed(context, '/feedback'),
                     ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.login, color: Colors.orange),
-                      title: const Text('Màn hình Đăng nhập / Đăng ký (Test Auth)'),
-                      subtitle: const Text('Chuyển sang màn hình xác thực tài khoản'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.pushNamed(context, '/login'),
-                    ),
                   ],
                 ),
               ),
             ],
           ),
+        ),
         ),
       ),
     );
