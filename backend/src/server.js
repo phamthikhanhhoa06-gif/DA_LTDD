@@ -22,10 +22,20 @@ app.use(cors({
 
 app.use(express.json({ limit: '1mb' }));
 
-// Thư mục tĩnh phục vụ Uploads (avatar, file tài liệu, ảnh phản hồi...)
+// Thư mục tĩnh công khai (chỉ phục vụ avatar và ảnh góp ý)
+// File tài liệu gốc (/uploads/documents) được bảo vệ qua Signed URL 5 phút (UC11.1 / UC-D23)
+app.use('/uploads/documents', (req, res) => {
+  res.status(403).json({
+    message: 'Không được phép truy cập trực tiếp file tài liệu. Vui lòng dùng Signed URL hợp lệ.'
+  });
+});
 app.use(
-  '/uploads',
-  express.static(path.join(__dirname, '../uploads'))
+  '/uploads/avatars',
+  express.static(path.join(__dirname, '../uploads/avatars'))
+);
+app.use(
+  '/uploads/feedback',
+  express.static(path.join(__dirname, '../uploads/feedback'))
 );
 
 // Health check API
@@ -50,14 +60,16 @@ app.use('/api/documents', require('./routes/documents'));
 app.use('/api/social', require('./routes/social'));
 
 // 4. Thông báo in-app & Góp ý/Phản hồi
-app.use('/api/notifications', require('./routes/notifications'));
+const notificationsRouter = require('./routes/notifications');
+app.use('/api/notifications', notificationsRouter);
 app.use('/api/feedback', require('./routes/feedback'));
 
-// 5. Quản trị Admin (Người dùng, Trường học/Khoa, Thống kê, Audit log)
+// 5. Quản trị Admin (Người dùng, Trường học/Khoa, Thống kê, Audit log, Thông báo)
 app.use('/api/admin/users', require('./routes/adminUsers'));
 app.use('/api/admin/schools', require('./routes/adminSchools'));
 app.use('/api/admin/stats', require('./routes/adminStats'));
 app.use('/api/admin/audit-logs', require('./routes/adminAudit'));
+app.use('/api/admin/notifications', notificationsRouter.adminRouter);
 
 // ==================== MIDDLEWARE XỬ LÝ LỖI ====================
 

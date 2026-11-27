@@ -51,7 +51,12 @@ BEGIN
 END
 ELSE
 BEGIN
-    PRINT 'Bảng THONG_BAO đã tồn tại.';
+    PRINT 'Bảng THONG_BAO đã tồn tại. Kiểm tra bổ sung cột còn thiếu...';
+    IF COL_LENGTH('THONG_BAO', 'ngay_doc') IS NULL
+    BEGIN
+        ALTER TABLE THONG_BAO ADD ngay_doc DATETIME2 NULL;
+        PRINT 'Đã bổ sung cột ngay_doc vào bảng THONG_BAO.';
+    END
 END
 GO
 
@@ -82,6 +87,7 @@ BEGIN
         
         phan_hoi_admin NVARCHAR(MAX) NULL,
         ma_nguoi_phan_hoi INT NULL,
+        ngay_xu_ly DATETIME2 NULL,
         
         ngay_tao DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
         ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
@@ -104,7 +110,12 @@ BEGIN
 END
 ELSE
 BEGIN
-    PRINT 'Bảng GOP_Y đã tồn tại.';
+    PRINT 'Bảng GOP_Y đã tồn tại. Kiểm tra bổ sung cột còn thiếu...';
+    IF COL_LENGTH('GOP_Y', 'ngay_xu_ly') IS NULL
+    BEGIN
+        ALTER TABLE GOP_Y ADD ngay_xu_ly DATETIME2 NULL;
+        PRINT 'Đã bổ sung cột ngay_xu_ly vào bảng GOP_Y.';
+    END
 END
 GO
 
@@ -146,51 +157,19 @@ BEGIN
 END
 ELSE
 BEGIN
-    PRINT 'Bảng NHAT_KY_KIEM_TOAN đã tồn tại.';
+    PRINT 'Bảng NHAT_KY_KIEM_TOAN đã tồn tại. Kiểm tra bổ sung cột còn thiếu...';
+    IF COL_LENGTH('NHAT_KY_KIEM_TOAN', 'ip_address') IS NULL
+    BEGIN
+        ALTER TABLE NHAT_KY_KIEM_TOAN ADD ip_address VARCHAR(50) NULL;
+        PRINT 'Đã bổ sung cột ip_address vào bảng NHAT_KY_KIEM_TOAN.';
+    END
+    ALTER TABLE NHAT_KY_KIEM_TOAN ALTER COLUMN hanh_dong VARCHAR(100) NOT NULL;
 END
 GO
 
 -- ============================================================================
--- 4. DỮ LIỆU MẪU (SEED DATA) ĐỂ TEST NGAY
+-- 4. LƯU Ý: KHÔNG TỰ ĐỘNG CHÈN DỮ LIỆU MẪU (SEED DATA)
+-- Mọi bản ghi trong THONG_BAO, GOP_Y, NHAT_KY_KIEM_TOAN đều được tạo tự động
+-- từ các thao tác thực tế trên ứng dụng Mobile & Web Admin.
 -- ============================================================================
-
--- Thêm dữ liệu mẫu vào THONG_BAO (cho người dùng ID = 1 nếu tồn tại)
-IF EXISTS (SELECT 1 FROM NGUOI_DUNG WHERE ma_nguoi_dung = 1)
-BEGIN
-    -- Chỉ chèn nếu chưa có thông báo
-    IF NOT EXISTS (SELECT 1 FROM THONG_BAO WHERE ma_nguoi_dung = 1)
-    BEGIN
-        INSERT INTO THONG_BAO (ma_nguoi_dung, loai_thong_bao, tieu_de, noi_dung, loai_tham_chieu, ma_tham_chieu, da_doc)
-        VALUES 
-        (1, 'approved', N'Tài liệu đã được phê duyệt', N'Tài liệu "Đề thi giữa kỳ môn Lập trình di động" của bạn đã được kiểm duyệt và công khai.', 'tai_lieu', 1, 0),
-        (1, 'new_comment', N'Bình luận mới về tài liệu', N'Bạn Nguyễn Văn A đã để lại bình luận trên tài liệu của bạn: "Tài liệu rất hay và chi tiết, cảm ơn bạn!"', 'tai_lieu', 1, 0),
-        (1, 'admin_announcement', N'Chào mừng năm học mới 2026', N'Hệ thống Student Docs chúc các bạn sinh viên một kỳ học mới đạt nhiều kết quả xuất sắc!', 'none', NULL, 1),
-        (1, 'reported_hidden', N'Cảnh báo nội dung tài liệu', N'Tài liệu của bạn bị báo cáo vi phạm bản quyền và đang được tạm ẩn để rà soát.', 'tai_lieu', 1, 1);
-
-        PRINT 'Đã thêm dữ liệu mẫu cho THONG_BAO.';
-    END
-
-    -- Thêm dữ liệu mẫu cho GOP_Y
-    IF NOT EXISTS (SELECT 1 FROM GOP_Y WHERE ma_nguoi_dung = 1)
-    BEGIN
-        INSERT INTO GOP_Y (ma_nguoi_dung, loai_van_de, tieu_de, mo_ta, trang_thai)
-        VALUES 
-        (1, N'Báo lỗi (Bug)', N'Lỗi tải file định dạng PDF', N'Khi bấm tải file PDF kích thước lớn trên app thì màn hình bị đơ khoảng 3 giây.', 'processing'),
-        (1, N'Góp ý tính năng', N'Thêm tính năng lọc theo năm học', N'Em mong muốn app có thêm bộ lọc theo năm học 2024-2025 để dễ tìm đề thi mới nhất ạ.', 'resolved');
-
-        PRINT 'Đã thêm dữ liệu mẫu cho GOP_Y.';
-    END
-
-    -- Thêm dữ liệu mẫu cho NHAT_KY_KIEM_TOAN
-    IF NOT EXISTS (SELECT 1 FROM NHAT_KY_KIEM_TOAN WHERE ma_nguoi_thuc_hien = 1)
-    BEGIN
-        INSERT INTO NHAT_KY_KIEM_TOAN (ma_nguoi_thuc_hien, hanh_dong, loai_thuc_the, ma_thuc_the, chi_tiet, ip_address)
-        VALUES 
-        (1, 'APPROVE_DOCUMENT', 'tai_lieu', 1, N'Phê duyệt tài liệu ID #1: Đề cương môn Lập trình Mobile', '127.0.0.1'),
-        (1, 'SEND_GLOBAL_NOTIFICATION', 'thong_bao', NULL, N'Gửi thông báo hệ thống tới toàn bộ sinh viên: Chào mừng năm học mới', '127.0.0.1'),
-        (1, 'RESOLVE_FEEDBACK', 'gop_y', 2, N'Đã giải quyết góp ý ID #2 của sinh viên về tính năng bộ lọc năm học', '127.0.0.1');
-
-        PRINT 'Đã thêm dữ liệu mẫu cho NHAT_KY_KIEM_TOAN.';
-    END
-END
 GO
