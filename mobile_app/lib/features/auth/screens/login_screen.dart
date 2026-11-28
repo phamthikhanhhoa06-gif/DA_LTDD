@@ -31,12 +31,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _biometricLogin() async {
-    // Sinh trắc học chỉ mở được phiên Firebase đã tồn tại.
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
       _showError(
-        'Vui lòng đăng nhập bằng email/mật khẩu ít nhất một lần trước khi dùng sinh trắc học.',
+        'Chưa có phiên đăng nhập. Hãy đăng nhập bằng email/mật khẩu trước.',
       );
       return;
     }
@@ -44,54 +43,38 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
 
     try {
-      // 1. Hiện hộp thoại quét vân tay / Face ID
       final success = await _biometricService.authenticate();
 
       if (!success) {
         if (mounted) {
-          _showError(
-            'Xác thực sinh trắc học thất bại hoặc thiết bị chưa hỗ trợ.',
-          );
+          _showError('Bạn đã hủy hoặc xác thực sinh trắc học thất bại.');
         }
         return;
       }
 
-      // 2. Làm mới Firebase user
       await user.reload();
-
       final freshUser = FirebaseAuth.instance.currentUser;
 
       if (freshUser == null) {
-        throw Exception('Không lấy được thông tin người dùng.');
+        throw Exception('Không lấy được phiên Firebase.');
       }
 
-      // 3. Kiểm tra email đã xác thực chưa
       if (!freshUser.emailVerified) {
         if (!mounted) return;
-
         Navigator.pushReplacementNamed(context, '/verify-email');
         return;
       }
 
-      // 4. Lấy token mới và kiểm tra trạng thái tài khoản trên backend
       final token = await freshUser.getIdToken(true);
 
       if (token == null) {
         throw Exception('Không lấy được Firebase ID Token.');
       }
 
-      // Backend sẽ verify token, kiểm tra user trong SQL,
-      // kiểm tra active / locked.
       await _authApi.me(token);
 
-      // 5. Thành công -> vào Home
       if (!mounted) return;
-
       Navigator.pushReplacementNamed(context, '/home');
-    } on FirebaseAuthException catch (e) {
-      if (mounted) {
-        _showError(_firebaseError(e));
-      }
     } catch (e) {
       if (mounted) {
         _showError(e.toString().replaceFirst('Exception: ', ''));
